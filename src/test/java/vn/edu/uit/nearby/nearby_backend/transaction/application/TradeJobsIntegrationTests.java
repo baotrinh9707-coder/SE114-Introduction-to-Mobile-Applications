@@ -148,7 +148,7 @@ class TradeJobsIntegrationTests extends TradeTestSupport {
 	class Appointments {
 
 		@Test
-		@DisplayName("propose, reschedule (supersede), confirm; a CONFIRMED one blocks a new proposal")
+		@DisplayName("C-15: replacing a confirmed meeting requires a fresh confirmation from the other party")
 		void proposeRescheduleConfirm() {
 			Transaction accepted = acceptedOffer();
 			Instant tomorrow = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
@@ -161,10 +161,19 @@ class TradeJobsIntegrationTests extends TradeTestSupport {
 
 			assertThat(appointmentStatus(first.getId())).isEqualTo("SUPERSEDED");
 			assertThat(appointmentStatus(second.getId())).isEqualTo("CONFIRMED");
-			assertCode(
-					() -> appointments.propose(buyer, accepted.getId(), new MeetingPlan(tomorrow, "Khác", null, null)),
-					"INVALID_APPOINTMENT_STATE");
 			assertCode(() -> appointments.confirm(UUID.randomUUID(), second.getId()), "APPOINTMENT_NOT_FOUND");
+
+			Appointment third = appointments.propose(buyer, accepted.getId(),
+					new MeetingPlan(tomorrow.plus(Duration.ofHours(3)), "Thư viện", null, null));
+			assertThat(appointmentStatus(second.getId())).isEqualTo("SUPERSEDED");
+			assertThat(jdbc.sql("SELECT superseded_by FROM appointments WHERE id = :id")
+				.param("id", second.getId())
+				.query(UUID.class)
+				.single()).isEqualTo(third.getId());
+			assertThat(appointmentStatus(third.getId())).isEqualTo("PROPOSED");
+			assertCode(() -> appointments.confirm(buyer, second.getId()), "INVALID_APPOINTMENT_STATE");
+			appointments.confirm(seller, third.getId());
+			assertThat(appointmentStatus(third.getId())).isEqualTo("CONFIRMED");
 		}
 
 		@Test

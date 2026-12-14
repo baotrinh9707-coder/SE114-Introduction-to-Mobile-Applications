@@ -68,7 +68,7 @@ public class AppointmentController {
 	}
 
 	@Operation(operationId = "rescheduleAppointment",
-			summary = "Replace a PROPOSED meeting with a new time and place (FR-TX-07)")
+			summary = "Replace a PROPOSED or CONFIRMED meeting with a new time and place (FR-TX-07)")
 	@Idempotent
 	@Parameter(name = HeaderNames.IDEMPOTENCY_KEY, in = ParameterIn.HEADER, required = true,
 			description = TransactionController.IDEMPOTENCY_KEY_DESCRIPTION)

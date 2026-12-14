@@ -278,7 +278,7 @@ public class TransactionController {
 	}
 
 	@Operation(operationId = "proposeAppointment",
-			summary = "Propose a meeting; a PROPOSED one is replaced (UC-TX-06, FR-TX-07, A19)")
+			summary = "Propose a meeting or replace a PROPOSED or CONFIRMED one (UC-TX-06, FR-TX-07, A19)")
 	@Idempotent
 	@Parameter(name = HeaderNames.IDEMPOTENCY_KEY, in = ParameterIn.HEADER, required = true,
 			description = IDEMPOTENCY_KEY_DESCRIPTION)
@@ -286,8 +286,7 @@ public class TransactionController {
 	@ApiResponse(responseCode = "201", description = "PROPOSED; the other party confirms or declines")
 	@ApiResponse(responseCode = "400", description = "VALIDATION_FAILED: meetAt not in the future, placeName")
 	@ApiResponse(responseCode = "404", description = "TRANSACTION_NOT_FOUND")
-	@ApiResponse(responseCode = "409",
-			description = "TRANSACTION_NOT_ACCEPTED | INVALID_APPOINTMENT_STATE: cancel the confirmed one first")
+	@ApiResponse(responseCode = "409", description = "TRANSACTION_NOT_ACCEPTED")
 	public ResponseEntity<AppointmentView> propose(@PathVariable UUID transactionId,
 			@Valid @RequestBody TradeRequests.Meeting request) {
 		AppointmentView proposal = AppointmentView

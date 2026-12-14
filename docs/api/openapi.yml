@@ -1757,8 +1757,7 @@ paths:
     post:
       tags:
       - Transactions
-      summary: "Propose a meeting; a PROPOSED one is replaced (UC-TX-06, FR-TX-07,\
-        \ A19)"
+      summary: "Propose a meeting or replace a PROPOSED or CONFIRMED one (UC-TX-06, FR-TX-07, A19)"
       operationId: proposeAppointment
       parameters:
       - name: transactionId
@@ -1798,8 +1797,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "409":
-          description: "TRANSACTION_NOT_ACCEPTED | INVALID_APPOINTMENT_STATE: cancel\
-            \ the confirmed one first"
+          description: TRANSACTION_NOT_ACCEPTED
           content:
             application/problem+json:
               schema:
@@ -3676,7 +3674,7 @@ paths:
     post:
       tags:
       - Appointments
-      summary: Replace a PROPOSED meeting with a new time and place (FR-TX-07)
+      summary: Replace a PROPOSED or CONFIRMED meeting with a new time and place (FR-TX-07)
       operationId: rescheduleAppointment
       parameters:
       - name: appointmentId

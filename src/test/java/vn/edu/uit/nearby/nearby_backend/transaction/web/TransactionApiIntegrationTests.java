@@ -279,8 +279,7 @@ class TransactionApiIntegrationTests extends TradeTestSupport {
 	class Appointments {
 
 		@Test
-		@DisplayName("propose 201, the proposer cannot confirm (403), the other party confirms, reschedule of a "
-				+ "CONFIRMED one is 409")
+		@DisplayName("C-15: rescheduling a confirmed meeting creates a new proposal and retires the old one")
 		void proposeAndConfirm() throws Exception {
 			String id = acceptedOffer();
 			Instant tomorrow = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
@@ -298,8 +297,11 @@ class TransactionApiIntegrationTests extends TradeTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("CONFIRMED"));
 			// C-15: a CONFIRMED meeting is rescheduled; the old one is SUPERSEDED.
+			Instant later = tomorrow.plus(Duration.ofHours(2));
+			Map<String, Object> changed = Map.of("meetAt", later.toString(), "placeName", "Thư viện", "point",
+					Map.of("latitude", 10.78, "longitude", 106.7));
 			JsonNode replacement = read(
-					send(seller, post("/api/v1/appointments/{id}/reschedule", appointment), meeting, null)
+					send(seller, post("/api/v1/appointments/{id}/reschedule", appointment), changed, null)
 						.andExpect(status().isCreated())
 						.andExpect(jsonPath("$.status").value("PROPOSED")));
 			send(seller, post("/api/v1/appointments/{id}/confirm", appointment), Map.of(), null)
@@ -309,6 +311,45 @@ class TransactionApiIntegrationTests extends TradeTestSupport {
 			send(UUID.randomUUID(), post("/api/v1/appointments/{id}/cancel", current), Map.of(), null)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("APPOINTMENT_NOT_FOUND"));
+			send(buyer, post("/api/v1/appointments/{id}/confirm", current), Map.of(), null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("CONFIRMED"));
+			for (UUID party : new UUID[] { buyer, seller }) {
+				mvc.perform(as(party, get(BASE + "/{id}", id)))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.appointments", hasSize(2)))
+					.andExpect(jsonPath("$.appointments[0].id").value(current))
+					.andExpect(jsonPath("$.appointments[0].status").value("CONFIRMED"))
+					.andExpect(jsonPath("$.appointments[0].meetAt").value(later.toString()))
+					.andExpect(jsonPath("$.appointments[0].placeName").value("Thư viện"))
+					.andExpect(jsonPath("$.appointments[0].place.latitude").value(10.78))
+					.andExpect(jsonPath("$.appointments[0].place.longitude").value(106.7))
+					.andExpect(jsonPath("$.appointments[1].id").value(appointment))
+					.andExpect(jsonPath("$.appointments[1].status").value("SUPERSEDED"));
+			}
+		}
+
+		@Test
+		@DisplayName("BR-05: meeting details and changes are limited to the two parties")
+		void meetingIsPrivate() throws Exception {
+			String id = acceptedOffer();
+			Map<String, Object> plan = Map.of("meetAt", Instant.now().plusSeconds(3600).toString(), "placeName",
+					"Cổng trường", "point", Map.of("latitude", 10.77, "longitude", 106.69));
+			JsonNode proposal = read(
+					send(buyer, post(BASE + "/{id}/appointments", id), plan, null).andExpect(status().isCreated()));
+			String appointment = proposal.at("/id").asString();
+			UUID other = UUID.randomUUID();
+			mvc.perform(as(other, get(BASE + "/{id}", id)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("TRANSACTION_NOT_FOUND"))
+				.andExpect(jsonPath("$.appointments").doesNotExist());
+			send(other, post("/api/v1/appointments/{id}/reschedule", appointment), plan, null)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("APPOINTMENT_NOT_FOUND"));
+			mvc.perform(as(seller, get(BASE + "/{id}", id)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.appointments", hasSize(1)))
+				.andExpect(jsonPath("$.appointments[0].id").value(appointment))
+				.andExpect(jsonPath("$.appointments[0].status").value("PROPOSED"));
 		}
 
 		@Test

@@ -45,7 +45,11 @@ This is the contract of the `transaction` module (SRS 3.6, FR-TX; UC-TX-01..11, 
 
 Transaction (`tab:sm-tx`): `OFFERED → ACCEPTED | REJECTED | WITHDRAWN | EXPIRED`; `ACCEPTED → COMPLETED | CANCELLED | EXPIRED`. COMPLETED, REJECTED, WITHDRAWN, EXPIRED and CANCELLED are final. `onHold = true` (contested no-show, later a dispute) freezes every command on an ACCEPTED transaction (`409 DISPUTE_OPEN`).
 
-Appointment (`tab:sm-appt`): `PROPOSED → CONFIRMED | DECLINED | SUPERSEDED | CANCELLED`; `CONFIRMED → DONE | CANCELLED | NO_SHOW_REPORTED`; `NO_SHOW_REPORTED → NO_SHOW_CONFIRMED | DISPUTED`. One live (PROPOSED or CONFIRMED) appointment per transaction.
+Appointment (`tab:sm-appt`, C-15) has these transitions. Only one appointment per transaction can be live (`PROPOSED` or `CONFIRMED`).
+
+- `PROPOSED → CONFIRMED | DECLINED | SUPERSEDED | CANCELLED`
+- `CONFIRMED → SUPERSEDED | DONE | CANCELLED | NO_SHOW_REPORTED`
+- `NO_SHOW_REPORTED → NO_SHOW_CONFIRMED | DISPUTED`
 
 The `actions` array of the detail lists what the caller may send now: `ACCEPT`, `REJECT`, `WITHDRAW`, `CONFIRM_HANDOVER`, `CONFIRM_RECEIPT`, `MARK_SOLD`, `DENY_SALE`, `CANCEL`, `PROPOSE_APPOINTMENT`. Show only these buttons; the server still checks every command.
 
@@ -98,9 +102,9 @@ The `actions` array of the detail lists what the caller may send now: `ACCEPT`, 
 
 ### FT4. Meeting (UC-TX-06; A19, A22)
 
-1. Either party: `POST /transactions/{id}/appointments {meetAt, placeName, point?, note?}` (time in the future, place at most 100 characters). A PROPOSED one already there is replaced (SUPERSEDED).
-2. The other party: `POST /appointments/{id}/confirm` or `/decline`. The proposer gets `403 ACCESS_DENIED` for these.
-3. Change before it is confirmed: `POST /appointments/{id}/reschedule`. A CONFIRMED one must be cancelled first (`409 INVALID_APPOINTMENT_STATE`).
+1. Either party can call `POST /transactions/{id}/appointments {meetAt, placeName, point?, note?}` for an ACCEPTED trade. Choose a future time and a place name of at most 100 characters. This replaces any live appointment.
+2. The other party can call `POST /appointments/{id}/confirm` or `/decline`. The proposer gets `403 ACCESS_DENIED` for these.
+3. To change a specific PROPOSED or CONFIRMED appointment, send the same fields to `POST /appointments/{id}/reschedule`. Both replacement paths mark the old appointment SUPERSEDED and return a new PROPOSED appointment (201). Use the new ID for confirmation by the other party. Rescheduling a non-live ID returns `409 INVALID_APPOINTMENT_STATE`. Refresh `GET /transactions/{id}` to show both parties the updated time and place.
 4. Both parties get a reminder 60 minutes before a CONFIRMED meeting (UC-SY-06).
 5. The point is shown only to the two parties (BR-05).
 
