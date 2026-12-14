@@ -78,4 +78,10 @@ public final class TradeRequests {
 
 	}
 
+	public record CheckIn(@NotNull UUID nonce, @NotNull @Valid Point point,
+			@NotNull @DecimalMin(value = "0", inclusive = false) @DecimalMax("100") Double accuracyMeters,
+			@NotNull Instant fixTime) {
+
+	}
+
 }

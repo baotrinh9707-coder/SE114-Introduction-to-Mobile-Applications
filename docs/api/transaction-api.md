@@ -135,6 +135,28 @@ The `actions` array of the detail lists what the caller may send now: `ACCEPT`, 
 
 `GET /transactions/{id}` returns `summary`, `listPrice`, the confirmation timestamps, `autoCompleteAt`, cancellation fields, `onHold`, `version`, `appointments` (newest first), `timeline` (history, oldest first: `fromStatus`, `toStatus`, `action`, `price`, `actorId`, `actorType` USER/SYSTEM/ADMIN, `reason`, `createdAt`) and `actions`.
 
+## Check-in GPS (W09-A and W09-C)
+
+1. With a confirmed appointment on an accepted, unheld trade, call `POST /appointments/{id}/check-ins/nonce` to receive `{nonce, expiresAt}`. Both calls require the usual authentication and idempotency header, plus active precise-location consent. A new nonce replaces the previous one for the same person and appointment. It expires after two minutes or when the check-in window closes, whichever comes first.
+2. Capture a fresh fix and call `POST /appointments/{id}/check-ins` with `{nonce, point: {latitude, longitude}, accuracyMeters, fixTime}`. Use an ISO-8601 instant for `fixTime` and an accuracy greater than zero and at most 100 m.
+3. The response is `200 {appointmentId, recordedAt}`. Keep the same idempotency key and identical body when retrying the same request after a timeout. A successful check-in consumes its nonce atomically with storage. For a new check-in, issue a new nonce and use new idempotency keys.
+
+The server opens check-in 30 minutes before `meetAt` and closes it at the no-show grace deadline (30 minutes after `meetAt` by default). The opening instant is included and the deadline is excluded. The server timestamp and the device fix timestamp must both be within the window. The device fix may be at most 60 seconds old and at most 5 seconds ahead of server time.
+
+| HTTP | Code | Client action |
+|---|---|---|
+| 400 | `VALIDATION_FAILED` | Supply a complete request. Ask for a more accurate fix if the reported accuracy exceeds 100 m. |
+| 403 | `LOCATION_CONSENT_REQUIRED` | Show location consent before collecting a fix. |
+| 404 | `APPOINTMENT_NOT_FOUND` | Refresh the user's appointment. Only the two trading parties may check in. |
+| 409 | `INVALID_APPOINTMENT_STATE`, `TRANSACTION_NOT_ACCEPTED` | Refresh the transaction and appointment states. |
+| 409 | `CHECK_IN_WINDOW_CLOSED` | Use `opensAt` and `closesAt` to show the allowed window. |
+| 409 | `CHECK_IN_NONCE_INVALID` | Request a new nonce. The code covers expired, replaced, already used and unmatched nonces. |
+| 422 | `CHECK_IN_FIX_STALE` | Obtain a new fix and send a new idempotency key. The rejected fix does not consume a still-valid nonce. |
+
+Flyway V24 stores at most one accepted fix per participant and appointment. The row contains IDs, the exact point, accuracy, fix time and server receipt time. Backend processing can use these fields. App responses expose the receipt to the submitting participant and omit precise GPS fixes. A scheduled job clears expired nonces and deletes fixes at the `location.retention_days` cutoff (90 days by default). Account deletion removes that account's check-in rows and nonces.
+
+The receipt confirms a fresh location submission. GPS proximity between both participants and the meeting point belongs to W10-A. W09 keeps the transaction and appointment states unchanged.
+
 ## Domain events and module public API
 
 | Name | Kind | Published when | Consumed by |

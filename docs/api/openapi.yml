@@ -3670,6 +3670,134 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/appointments/{appointmentId}/check-ins/nonce:
+    post:
+      tags:
+      - Appointments
+      summary: Get a one-time GPS check-in nonce (W09-A)
+      operationId: issueAppointmentCheckInNonce
+      parameters:
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Nonce and its expiration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckInNonce"
+        "400":
+          description: VALIDATION_FAILED | IDEMPOTENCY_KEY_REQUIRED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: LOCATION_CONSENT_REQUIRED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: APPOINTMENT_NOT_FOUND
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: CHECK_IN_WINDOW_CLOSED | INVALID_APPOINTMENT_STATE | TRANSACTION_NOT_ACCEPTED | IDEMPOTENCY_CONFLICT | DUPLICATE_REQUEST
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+      security:
+      - bearerAuth: []
+  /api/v1/appointments/{appointmentId}/check-ins:
+    post:
+      tags:
+      - Appointments
+      summary: Record the caller's GPS fix (W09-A)
+      operationId: recordAppointmentCheckIn
+      parameters:
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckIn"
+      responses:
+        "200":
+          description: Check-in receipt without coordinates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckInReceipt"
+        "400":
+          description: VALIDATION_FAILED | IDEMPOTENCY_KEY_REQUIRED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: LOCATION_CONSENT_REQUIRED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: APPOINTMENT_NOT_FOUND
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: CHECK_IN_NONCE_INVALID | CHECK_IN_WINDOW_CLOSED | INVALID_APPOINTMENT_STATE | TRANSACTION_NOT_ACCEPTED | IDEMPOTENCY_CONFLICT | DUPLICATE_REQUEST
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: CHECK_IN_FIX_STALE
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+      security:
+      - bearerAuth: []
   /api/v1/appointments/{appointmentId}/reschedule:
     post:
       tags:
@@ -8267,6 +8395,43 @@ components:
       required:
       - listingId
       - price
+    CheckIn:
+      type: object
+      required: [nonce, point, accuracyMeters, fixTime]
+      properties:
+        nonce:
+          type: string
+          format: uuid
+        point:
+          $ref: "#/components/schemas/MeetingPointRequest"
+        accuracyMeters:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 100
+        fixTime:
+          type: string
+          format: date-time
+    CheckInNonce:
+      type: object
+      required: [nonce, expiresAt]
+      properties:
+        nonce:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+    CheckInReceipt:
+      type: object
+      required: [appointmentId, recordedAt]
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        recordedAt:
+          type: string
+          format: date-time
     AppointmentView:
       type: object
       properties:

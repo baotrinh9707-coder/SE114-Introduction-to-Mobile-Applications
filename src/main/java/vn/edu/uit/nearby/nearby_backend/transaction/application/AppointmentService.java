@@ -1,20 +1,27 @@
 package vn.edu.uit.nearby.nearby_backend.transaction.application;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import vn.edu.uit.nearby.nearby_backend.identity.LocationConsents;
 import vn.edu.uit.nearby.nearby_backend.shared.constant.ErrorCodes;
 import vn.edu.uit.nearby.nearby_backend.shared.error.ConflictException;
 import vn.edu.uit.nearby.nearby_backend.shared.error.ResourceNotFoundException;
+import vn.edu.uit.nearby.nearby_backend.shared.error.UnprocessableRequestException;
+import vn.edu.uit.nearby.nearby_backend.shared.geo.GeoPoint;
 import vn.edu.uit.nearby.nearby_backend.transaction.domain.Actor;
 import vn.edu.uit.nearby.nearby_backend.transaction.domain.Appointment;
 import vn.edu.uit.nearby.nearby_backend.transaction.domain.Appointment.MeetingPlan;
+import vn.edu.uit.nearby.nearby_backend.transaction.domain.AppointmentStatus;
 import vn.edu.uit.nearby.nearby_backend.transaction.domain.Transaction;
 import vn.edu.uit.nearby.nearby_backend.transaction.domain.TransactionStatus;
+import vn.edu.uit.nearby.nearby_backend.transaction.infrastructure.AppointmentCheckInStore;
 import vn.edu.uit.nearby.nearby_backend.transaction.infrastructure.AppointmentRepository;
 
 /**
@@ -27,16 +34,31 @@ public class AppointmentService {
 
 	private static final String NO_SHOW_CONTESTED = "NO_SHOW_CONTESTED";
 
+	private static final Duration CHECK_IN_LEAD = Duration.ofMinutes(30);
+
+	private static final Duration NONCE_TTL = Duration.ofMinutes(2);
+
+	private static final Duration MAX_FIX_AGE = Duration.ofMinutes(1);
+
+	private static final Duration MAX_CLOCK_SKEW = Duration.ofSeconds(5);
+
 	private final AppointmentRepository appointments;
 
 	private final TransactionTransitions transitions;
 
 	private final TradeEvents events;
 
-	AppointmentService(AppointmentRepository appointments, TransactionTransitions transitions, TradeEvents events) {
+	private final AppointmentCheckInStore checkIns;
+
+	private final LocationConsents locationConsents;
+
+	AppointmentService(AppointmentRepository appointments, TransactionTransitions transitions, TradeEvents events,
+			AppointmentCheckInStore checkIns, LocationConsents locationConsents) {
 		this.appointments = appointments;
 		this.transitions = transitions;
 		this.events = events;
+		this.checkIns = checkIns;
+		this.locationConsents = locationConsents;
 	}
 
 	/**
@@ -126,11 +148,66 @@ public class AppointmentService {
 		return locked.appointment();
 	}
 
+	public CheckInNonce issueCheckInNonce(UUID userId, UUID appointmentId) {
+		Locked locked = lock(userId, appointmentId);
+		Instant now = transitions.now();
+		Instant closesAt = requireCheckIn(locked, userId, now);
+		Instant expiresAt = now.plus(NONCE_TTL);
+		if (expiresAt.isAfter(closesAt)) {
+			expiresAt = closesAt;
+		}
+		UUID nonce = UUID.randomUUID();
+		checkIns.issueNonce(appointmentId, userId, nonce, expiresAt);
+		return new CheckInNonce(nonce, expiresAt);
+	}
+
+	public CheckInReceipt checkIn(UUID userId, UUID appointmentId, UUID nonce, GeoPoint point, double accuracyMeters,
+			Instant fixTime) {
+		Locked locked = lock(userId, appointmentId);
+		Instant now = transitions.now();
+		Instant closesAt = requireCheckIn(locked, userId, now);
+		if (!checkIns.consumeNonce(appointmentId, userId, nonce, now)) {
+			throw new ConflictException(ErrorCodes.CHECK_IN_NONCE_INVALID, "Request a fresh check-in nonce.");
+		}
+		Instant opensAt = locked.appointment().getMeetAt().minus(CHECK_IN_LEAD);
+		if (fixTime.isBefore(opensAt) || !fixTime.isBefore(closesAt) || fixTime.isBefore(now.minus(MAX_FIX_AGE))
+				|| fixTime.isAfter(now.plus(MAX_CLOCK_SKEW))) {
+			throw staleFix();
+		}
+		if (!checkIns.saveFix(appointmentId, userId, point, accuracyMeters, fixTime, now)) {
+			throw staleFix();
+		}
+		return new CheckInReceipt(appointmentId, now);
+	}
+
+	private Instant requireCheckIn(Locked locked, UUID userId, Instant now) {
+		requireAccepted(locked.transaction());
+		Appointment meeting = locked.appointment();
+		if (meeting.getStatus() != AppointmentStatus.CONFIRMED || locked.transaction().isOnHold()) {
+			throw new ConflictException(ErrorCodes.INVALID_APPOINTMENT_STATE,
+					"Check-in requires a confirmed meeting and a transaction that is not on hold.");
+		}
+		Instant opensAt = meeting.getMeetAt().minus(CHECK_IN_LEAD);
+		Instant closesAt = meeting.getMeetAt().plus(transitions.timings().noShowGrace());
+		if (now.isBefore(opensAt) || !now.isBefore(closesAt)) {
+			throw new ConflictException(ErrorCodes.CHECK_IN_WINDOW_CLOSED, "Check-in is outside the meeting window.",
+					Map.of("opensAt", opensAt, "closesAt", closesAt));
+		}
+		locationConsents.requireConsent(userId);
+		return closesAt;
+	}
+
+	private static UnprocessableRequestException staleFix() {
+		return new UnprocessableRequestException(ErrorCodes.CHECK_IN_FIX_STALE,
+				"Capture a new GPS fix in the check-in window.");
+	}
+
 	private Locked lock(UUID userId, UUID appointmentId) {
-		Appointment unlocked = appointments.findById(appointmentId).orElseThrow(AppointmentService::notFound);
+		UUID transactionId = appointments.findTransactionIdByAppointmentId(appointmentId)
+			.orElseThrow(AppointmentService::notFound);
 		Transaction transaction;
 		try {
-			transaction = transitions.lockForParty(unlocked.getTransactionId(), userId, null);
+			transaction = transitions.lockForParty(transactionId, userId, null);
 		}
 		catch (ResourceNotFoundException ex) {
 			throw notFound();
@@ -151,6 +228,14 @@ public class AppointmentService {
 	}
 
 	private record Locked(Transaction transaction, Appointment appointment) {
+
+	}
+
+	public record CheckInNonce(UUID nonce, Instant expiresAt) {
+
+	}
+
+	public record CheckInReceipt(UUID appointmentId, Instant recordedAt) {
 
 	}
 

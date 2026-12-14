@@ -20,6 +20,9 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
 
 	List<AppointmentStatus> LIVE = List.of(AppointmentStatus.PROPOSED, AppointmentStatus.CONFIRMED);
 
+	@Query("SELECT a.transactionId FROM Appointment a WHERE a.id = :id")
+	Optional<UUID> findTransactionIdByAppointmentId(@Param("id") UUID id);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT a FROM Appointment a WHERE a.id = :id")
 	Optional<Appointment> findLockedById(@Param("id") UUID id);

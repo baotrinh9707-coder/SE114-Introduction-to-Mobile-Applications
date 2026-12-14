@@ -19,9 +19,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import vn.edu.uit.nearby.nearby_backend.shared.constant.ApiPaths;
 import vn.edu.uit.nearby.nearby_backend.shared.constant.HeaderNames;
+import vn.edu.uit.nearby.nearby_backend.shared.geo.GeoPoint;
 import vn.edu.uit.nearby.nearby_backend.shared.security.CurrentUser;
 import vn.edu.uit.nearby.nearby_backend.shared.web.idempotency.Idempotent;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentService;
+import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentService.CheckInNonce;
+import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentService.CheckInReceipt;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.TransactionQueries.AppointmentView;
 
 /**
@@ -112,6 +115,39 @@ public class AppointmentController {
 					+ "grace period (reportableFrom)")
 	public AppointmentView reportNoShow(@PathVariable UUID appointmentId) {
 		return AppointmentView.of(appointments.reportNoShow(CurrentUser.requireId(), appointmentId));
+	}
+
+	@Operation(operationId = "issueAppointmentCheckInNonce", summary = "Get a one-time GPS check-in nonce (W09-A)")
+	@Idempotent
+	@Parameter(name = HeaderNames.IDEMPOTENCY_KEY, in = ParameterIn.HEADER, required = true,
+			description = TransactionController.IDEMPOTENCY_KEY_DESCRIPTION)
+	@PostMapping("/{appointmentId}/check-ins/nonce")
+	@ApiResponse(responseCode = "200", description = "Nonce and its expiration", useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "403", description = "LOCATION_CONSENT_REQUIRED")
+	@ApiResponse(responseCode = "404", description = NOT_FOUND)
+	@ApiResponse(responseCode = "409",
+			description = "CHECK_IN_WINDOW_CLOSED | INVALID_APPOINTMENT_STATE | TRANSACTION_NOT_ACCEPTED")
+	public CheckInNonce issueCheckInNonce(@PathVariable UUID appointmentId) {
+		return appointments.issueCheckInNonce(CurrentUser.requireId(), appointmentId);
+	}
+
+	@Operation(operationId = "recordAppointmentCheckIn", summary = "Record the caller's GPS fix (W09-A)")
+	@Idempotent
+	@Parameter(name = HeaderNames.IDEMPOTENCY_KEY, in = ParameterIn.HEADER, required = true,
+			description = TransactionController.IDEMPOTENCY_KEY_DESCRIPTION)
+	@PostMapping("/{appointmentId}/check-ins")
+	@ApiResponse(responseCode = "200", description = "Check-in receipt without coordinates", useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "400", description = "VALIDATION_FAILED")
+	@ApiResponse(responseCode = "403", description = "LOCATION_CONSENT_REQUIRED")
+	@ApiResponse(responseCode = "404", description = NOT_FOUND)
+	@ApiResponse(responseCode = "409",
+			description = "CHECK_IN_NONCE_INVALID | CHECK_IN_WINDOW_CLOSED "
+					+ "| INVALID_APPOINTMENT_STATE | TRANSACTION_NOT_ACCEPTED")
+	@ApiResponse(responseCode = "422", description = "CHECK_IN_FIX_STALE")
+	public CheckInReceipt checkIn(@PathVariable UUID appointmentId, @Valid @RequestBody TradeRequests.CheckIn request) {
+		TradeRequests.Point point = request.point();
+		return appointments.checkIn(CurrentUser.requireId(), appointmentId, request.nonce(),
+				new GeoPoint(point.latitude(), point.longitude()), request.accuracyMeters(), request.fixTime());
 	}
 
 }

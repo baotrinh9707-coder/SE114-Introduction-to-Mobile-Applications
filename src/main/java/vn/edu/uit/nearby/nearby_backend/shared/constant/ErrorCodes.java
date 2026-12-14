@@ -84,6 +84,12 @@ public final class ErrorCodes {
 
 	public static final String LOCATION_CONSENT_REQUIRED = "LOCATION_CONSENT_REQUIRED";
 
+	public static final String CHECK_IN_WINDOW_CLOSED = "CHECK_IN_WINDOW_CLOSED";
+
+	public static final String CHECK_IN_NONCE_INVALID = "CHECK_IN_NONCE_INVALID";
+
+	public static final String CHECK_IN_FIX_STALE = "CHECK_IN_FIX_STALE";
+
 	public static final String ACCOUNT_STATUS_CONFLICT = "ACCOUNT_STATUS_CONFLICT";
 
 	public static final String ACCOUNT_DELETION_BLOCKED = "ACCOUNT_DELETION_BLOCKED";

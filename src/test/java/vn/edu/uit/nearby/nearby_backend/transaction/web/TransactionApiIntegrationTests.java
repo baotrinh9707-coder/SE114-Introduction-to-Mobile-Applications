@@ -1,9 +1,10 @@
 package vn.edu.uit.nearby.nearby_backend.transaction.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
-import static org.mockito.Mockito.when;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -30,10 +31,15 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import vn.edu.uit.nearby.nearby_backend.areaverification.application.AreaTestAccounts;
+import vn.edu.uit.nearby.nearby_backend.identity.AppParameters;
+import vn.edu.uit.nearby.nearby_backend.identity.application.consent.LocationConsentService;
+import vn.edu.uit.nearby.nearby_backend.identity.infrastructure.UserRepository;
 import vn.edu.uit.nearby.nearby_backend.shared.constant.HeaderNames;
 import vn.edu.uit.nearby.nearby_backend.shared.constant.Roles;
 import vn.edu.uit.nearby.nearby_backend.shared.security.TokenService;
 import vn.edu.uit.nearby.nearby_backend.support.IntegrationTest;
+import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentCheckInRetention;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.TradeTestSupport;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.TransactionUpstreamFacades;
 
@@ -369,6 +375,152 @@ class TransactionApiIntegrationTests extends TradeTestSupport {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("INVALID_APPOINTMENT_STATE"))
 				.andExpect(jsonPath("$.reportableFrom").exists());
+		}
+
+	}
+
+	@Nested
+	@DisplayName("W09 GPS check-in")
+	class CheckIn {
+
+		@Autowired
+		UserRepository users;
+
+		@Autowired
+		LocationConsentService consents;
+
+		@Autowired
+		AppParameters parameters;
+
+		@Autowired
+		AppointmentCheckInRetention retention;
+
+		private UUID attendee;
+
+		private UUID partner;
+
+		private String appointmentId;
+
+		private String transactionId;
+
+		@BeforeEach
+		void meeting() throws Exception {
+			attendee = new AreaTestAccounts(users, consents, parameters).eligibleUser();
+			partner = new AreaTestAccounts(users, consents, parameters).eligibleUser();
+			JsonNode created = read(
+					send(attendee, post(BASE), Map.of("listingId", activeListing(partner), "price", 450_000), null)
+						.andExpect(status().isCreated()));
+			transactionId = created.at("/summary/id").asString();
+			send(partner, post(BASE + "/{id}/accept", transactionId), Map.of("version", 0), null)
+				.andExpect(status().isOk());
+			JsonNode meeting = read(send(attendee, post(BASE + "/{id}/appointments", transactionId),
+					Map.of("meetAt", Instant.now().plusSeconds(600).toString(), "placeName", "Library"), null)
+				.andExpect(status().isCreated()));
+			appointmentId = meeting.at("/id").asString();
+			send(partner, post("/api/v1/appointments/{id}/confirm", appointmentId), Map.of(), null)
+				.andExpect(status().isOk());
+		}
+
+		@Test
+		void storesOneFixPerPartyAndReplaysOnlyTheOriginalRequest() throws Exception {
+			String nonce = issueNonce();
+			String key = UUID.randomUUID().toString();
+			Map<String, Object> body = fix(nonce, Instant.now().truncatedTo(ChronoUnit.MILLIS));
+			send(partner, post("/api/v1/appointments/{id}/check-ins", appointmentId), body, null)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CHECK_IN_NONCE_INVALID"));
+			JsonNode receipt = read(submit(body, key).andExpect(status().isOk())
+				.andExpect(jsonPath("$.appointmentId").value(appointmentId))
+				.andExpect(jsonPath("$.point").doesNotExist())
+				.andExpect(jsonPath("$.accuracyMeters").doesNotExist()));
+			submit(body, key).andExpect(status().isOk())
+				.andExpect(jsonPath("$.recordedAt").value(receipt.at("/recordedAt").asString()));
+			submit(body, null).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CHECK_IN_NONCE_INVALID"));
+			assertThat(fixCount()).isOne();
+			mvc.perform(as(attendee, get(BASE + "/{id}", transactionId)))
+				.andExpect(jsonPath("$.summary.status").value("ACCEPTED"))
+				.andExpect(jsonPath("$.appointments[0].status").value("CONFIRMED"));
+			assertThat(jdbc.sql("""
+					SELECT ST_X(location::geometry) FROM appointment_check_ins WHERE appointment_id = :id
+					""").param("id", UUID.fromString(appointmentId)).query(Double.class).single()).isEqualTo(106.7);
+
+			submit(fix(issueNonce(), Instant.now()), null).andExpect(status().isOk());
+			assertThat(fixCount()).isOne();
+
+			String partnerNonce = read(
+					send(partner, post("/api/v1/appointments/{id}/check-ins/nonce", appointmentId), Map.of(), null)
+						.andExpect(status().isOk()))
+				.at("/nonce")
+				.asString();
+			send(partner, post("/api/v1/appointments/{id}/check-ins", appointmentId), fix(partnerNonce, Instant.now()),
+					null)
+				.andExpect(status().isOk());
+			assertThat(fixCount()).isEqualTo(2);
+		}
+
+		@Test
+		void checksMembershipConsentAndWindow() throws Exception {
+			send(UUID.randomUUID(), post("/api/v1/appointments/{id}/check-ins/nonce", appointmentId), Map.of(), null)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("APPOINTMENT_NOT_FOUND"));
+			String nonce = issueNonce();
+			consents.withdrawConsent(attendee);
+			submit(fix(nonce, Instant.now()), null).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
+			consents.grantConsent(attendee, parameters.get("consent.location_terms_version"));
+			jdbc.sql("UPDATE appointments SET meet_at = now() + interval '2 hours' WHERE id = :id")
+				.param("id", UUID.fromString(appointmentId))
+				.update();
+			submit(fix(nonce, Instant.now()), null).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CHECK_IN_WINDOW_CLOSED"))
+				.andExpect(jsonPath("$.opensAt").exists())
+				.andExpect(jsonPath("$.closesAt").exists());
+			assertThat(fixCount()).isZero();
+		}
+
+		@Test
+		void checksFixAgeAndNonceExpiryAndPurgesOldData() throws Exception {
+			String expired = issueNonce();
+			jdbc.sql("UPDATE appointment_check_in_nonces SET expires_at = now() - interval '1 minute' "
+					+ "WHERE appointment_id = :id")
+				.param("id", UUID.fromString(appointmentId))
+				.update();
+			submit(fix(expired, Instant.now()), null).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CHECK_IN_NONCE_INVALID"));
+			String nonce = issueNonce();
+			submit(fix(nonce, Instant.now().minusSeconds(90)), null).andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.code").value("CHECK_IN_FIX_STALE"));
+			submit(fix(nonce, Instant.now()), null).andExpect(status().isOk());
+			assertThat(fixCount()).isOne();
+			jdbc.sql("UPDATE appointment_check_ins SET recorded_at = now() - interval '91 days' "
+					+ "WHERE appointment_id = :id")
+				.param("id", UUID.fromString(appointmentId))
+				.update();
+			retention.purge();
+			assertThat(fixCount()).isZero();
+		}
+
+		private String issueNonce() throws Exception {
+			return read(send(attendee, post("/api/v1/appointments/{id}/check-ins/nonce", appointmentId), Map.of(), null)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.expiresAt").exists())).at("/nonce").asString();
+		}
+
+		private Map<String, Object> fix(String nonce, Instant capturedAt) {
+			return Map.of("nonce", nonce, "point", Map.of("latitude", 10.77, "longitude", 106.7), "accuracyMeters",
+					12.0, "fixTime", capturedAt.toString());
+		}
+
+		private ResultActions submit(Map<String, Object> body, String key) throws Exception {
+			return send(attendee, post("/api/v1/appointments/{id}/check-ins", appointmentId), body, key);
+		}
+
+		private long fixCount() {
+			return jdbc.sql("SELECT COUNT(*) FROM appointment_check_ins WHERE appointment_id = :id")
+				.param("id", UUID.fromString(appointmentId))
+				.query(Long.class)
+				.single();
 		}
 
 	}
