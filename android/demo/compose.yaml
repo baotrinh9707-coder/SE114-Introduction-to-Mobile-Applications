@@ -1,0 +1,63 @@
+name: se114-android-demo
+
+services:
+  backend:
+    image: se114-android-demo-backend:local
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/nearby
+      REDIS_HOST: redis
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: http://10.0.2.2:19001
+      WS_RELAY_ENABLED: "false"
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+      APP_RUNTIME_ROLES: api,realtime
+      JAVA_TOOL_OPTIONS: -Xmx512m
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  postgres:
+    image: imresamu/postgis:17-3.5
+    environment:
+      POSTGRES_DB: nearby
+      POSTGRES_USER: nearby
+      POSTGRES_PASSWORD: nearby
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nearby", "-d", "nearby"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: nearby
+      MINIO_ROOT_PASSWORD: nearby-secret
+    volumes:
+      - minio:/data
+    ports:
+      - "127.0.0.1:19001:9000"
+
+volumes:
+  postgres:
+  minio:
