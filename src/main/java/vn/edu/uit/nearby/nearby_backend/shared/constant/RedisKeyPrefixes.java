@@ -40,6 +40,36 @@ public final class RedisKeyPrefixes {
 	 */
 	public static final String CHAT_MESSAGE_RATE = "chat-rate:";
 
+	// Admin Console (FR-AD-01, FR-AD-04)
+
+	/**
+	 * One-use step tokens of the admin login: TOTP enrollment and forced password change.
+	 */
+	public static final String ADMIN_STEP_TOKEN = "admin-step:";
+
+	/**
+	 * Per enrollment token, the secret shown but not confirmed yet.
+	 */
+	public static final String ADMIN_PENDING_TOTP = "admin-totp-pending:";
+
+	/**
+	 * Per admin, the last TOTP time step accepted (replay guard).
+	 */
+	public static final String ADMIN_TOTP_LAST_STEP = "admin-totp-step:";
+
+	/**
+	 * Admin-web sessions revoked before their access token expires.
+	 */
+	public static final String ADMIN_REVOKED_SESSION = "admin-revoked:";
+
+	/**
+	 * Per user, set while {@code users.last_active_at} is fresh (at most one write per 5
+	 * minutes).
+	 */
+	public static final String ACTIVITY_THROTTLE = "active:";
+
+	// End of Admin block
+
 	private RedisKeyPrefixes() {
 	}
 

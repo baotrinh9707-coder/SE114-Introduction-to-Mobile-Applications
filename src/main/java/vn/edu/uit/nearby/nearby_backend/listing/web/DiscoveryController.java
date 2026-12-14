@@ -46,6 +46,7 @@ public class DiscoveryController {
 			description = "Centered on lat/lon (GPS or picked point) with rangeLevel, or on the caller's active "
 					+ "area. Guests must send lat and lon.")
 	@GetMapping(ApiPaths.FEED)
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "VALIDATION_FAILED: no center (field center) or bad values | "
 			+ "INVALID_RANGE: rangeLevel | INVALID_CURSOR: reload from the first page")
 	public ListingPageResponse feed(@Valid @ParameterObject FeedParams params) {
@@ -54,6 +55,7 @@ public class DiscoveryController {
 
 	@Operation(summary = "Search with keyword, filters and sort, 20 a page (UC-DC-02, A07/A08)")
 	@GetMapping(ApiPaths.SEARCH)
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400",
 			description = "VALIDATION_FAILED: minPrice above maxPrice, unknown category or sort, no center | "
 					+ "INVALID_RANGE | INVALID_CURSOR")
@@ -63,6 +65,7 @@ public class DiscoveryController {
 
 	@Operation(summary = "Map markers for a viewport: up to 200 points, otherwise clusters (UC-DC-03, A09)")
 	@GetMapping(ApiPaths.MAP_LISTINGS)
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "VALIDATION_FAILED: viewport or zoom")
 	public MapResponse map(@Valid @ParameterObject MapParams params) {
 		return MapResponse.from(discovery.map(params.toQuery(viewer())));
@@ -76,6 +79,7 @@ public class DiscoveryController {
 
 	@Operation(summary = "A seller's ACTIVE and RESERVED listings for the public profile (FR-ID-13, A11)")
 	@GetMapping(ApiPaths.PUBLIC_USER_LISTINGS)
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_CURSOR")
 	public CursorPage<ListingCardResponse> sellerListings(@PathVariable UUID userId,
 			@RequestParam(required = false) @Nullable String cursor,

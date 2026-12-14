@@ -36,6 +36,7 @@ public class ListingImageController {
 
 	@Operation(summary = "A presigned PUT URL for one image under the private incoming/ prefix")
 	@PostMapping("/upload-url")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400",
 			description = "INVALID_IMAGE: not JPEG, PNG or WebP (convert HEIC to JPEG), or over 5 242 880 bytes")
 	public UploadTicketResponse requestUploadUrl(@Valid @RequestBody UploadUrlRequest request) {
@@ -56,6 +57,7 @@ public class ListingImageController {
 
 	@Operation(summary = "Processing status of an uploaded image (UC-LS-01 A5)")
 	@GetMapping("/{imageId}")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "IMAGE_NOT_FOUND: not one of the caller's images")
 	public ImageStatusResponse status(@PathVariable UUID imageId) {
 		return ImageStatusResponse.from(images.status(CurrentUser.requireId(), imageId));

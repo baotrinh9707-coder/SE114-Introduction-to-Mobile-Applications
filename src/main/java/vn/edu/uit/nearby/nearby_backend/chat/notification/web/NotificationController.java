@@ -34,6 +34,7 @@ public class NotificationController {
 
 	@Operation(summary = "My notifications, newest first; unread ones have read=false (A29)")
 	@GetMapping
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_CURSOR")
 	public CursorPage<NotificationView> list(@RequestParam(required = false) @Nullable String cursor,
 			@RequestParam(required = false) @Nullable Integer limit) {

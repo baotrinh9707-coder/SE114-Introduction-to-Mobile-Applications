@@ -109,6 +109,7 @@ public class ListingController {
 
 	@Operation(summary = "Edit every field but the area (UC-LS-02, A12)")
 	@PutMapping("/{listingId}")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "LISTING_NOT_FOUND: not one of the caller's listings")
 	@ApiResponse(responseCode = "409",
 			description = "CONCURRENT_MODIFICATION: reload; currentVersion | INVALID_LISTING_STATE: SOLD, REMOVED "
@@ -121,6 +122,7 @@ public class ListingController {
 
 	@Operation(summary = "Hide: off the feed, search and map, still in \"Tin của tôi\" (UC-LS-03, A14)")
 	@PostMapping("/{listingId}/hide")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "LISTING_NOT_FOUND")
 	@ApiResponse(responseCode = "409", description = "CONCURRENT_MODIFICATION | INVALID_LISTING_STATE: not ACTIVE | "
 			+ "LISTING_HAS_OPEN_TRANSACTIONS: RESERVED; transactionId")
@@ -130,6 +132,7 @@ public class ListingController {
 
 	@Operation(summary = "Show a listing the caller hid (UC-LS-03, A14)")
 	@PostMapping("/{listingId}/unhide")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "LISTING_NOT_FOUND")
 	@ApiResponse(responseCode = "409",
 			description = "CONCURRENT_MODIFICATION | INVALID_LISTING_STATE: not HIDDEN, or hidden because its area "
@@ -143,6 +146,7 @@ public class ListingController {
 	@Parameter(name = HeaderNames.IDEMPOTENCY_KEY, in = ParameterIn.HEADER, required = true,
 			description = IDEMPOTENCY_KEY_DESCRIPTION)
 	@PostMapping("/{listingId}/sold-outside")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "IDEMPOTENCY_KEY_REQUIRED")
 	@ApiResponse(responseCode = "404", description = "LISTING_NOT_FOUND")
 	@ApiResponse(responseCode = "409", description = "CONCURRENT_MODIFICATION | INVALID_LISTING_STATE: not ACTIVE | "
@@ -154,6 +158,7 @@ public class ListingController {
 
 	@Operation(summary = "Bump to the top of the feed: once per 48 h, 10 times at most (UC-LS-06, A14)")
 	@PostMapping("/{listingId}/bump")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "LISTING_NOT_FOUND")
 	@ApiResponse(responseCode = "409",
 			description = "BUMP_LIMIT_REACHED: 10 bumps done | INVALID_LISTING_STATE: not ACTIVE")
@@ -174,6 +179,7 @@ public class ListingController {
 
 	@Operation(summary = "The caller's listings by state, with counters (UC-LS-07, A14)")
 	@GetMapping("/me")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_CURSOR | VALIDATION_FAILED: unknown status")
 	public MyListingsResponse myListings(
 			@Parameter(description = "Tab filter, repeatable; default every state but DELETED") @RequestParam(
@@ -189,6 +195,7 @@ public class ListingController {
 					+ "distance is measured from; otherwise the caller's active area.")
 	@SecurityRequirements
 	@GetMapping("/{listingId}")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404",
 			description = "LISTING_NOT_FOUND: deleted, removed, hidden, or between users who blocked each other")
 	public ListingDetailResponse detail(@PathVariable UUID listingId,

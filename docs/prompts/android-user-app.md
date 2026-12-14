@@ -77,11 +77,12 @@ Deliver a working, tested app. UI copy is **Vietnamese** with full diacritics; c
 | A04 Nhập OTP | 6-digit field with SMS autofill (SMS User Consent API), resend countdown; reused by registration and forgot password | F2, F5 |
 | A05 Quên mật khẩu | Phone or email, then new password | F5 |
 | A06 Trang chủ | Stub only, entry to the profile | — |
-| A11 Hồ sơ công khai | Name, avatar, phone badge, join date, block action | F10 |
-| A31 Hồ sơ của tôi | Own profile, entry to edit and settings, logout | F6, F7 |
+| A11 Hồ sơ công khai | Name, avatar, phone badge, join date, block action; reputation score, tier and published reviews (positive tags only) | F10; FR2 in `docs/api/reputation-api.md` |
+| A31 Hồ sơ của tôi | Own profile, entry to edit and settings, logout; trust panel (score, tier, review and trade counts, response rate "—", negative feedback as counts) | F6, F7; FR3 in `docs/api/reputation-api.md` |
+| A26 Đánh giá đối tác | Stars, tags of the star band, "Muốn giao dịch lại?", comment ≤ 500, opened from A22 "Đánh giá" or the REVIEW_INVITE notification | FR1, FR5 in `docs/api/reputation-api.md` |
 | A32 Sửa hồ sơ | Display name (30-day rule), default area, avatar upload | F7 |
 | A33 Cài đặt và quyền riêng tư | Change password, email and verification, consents, blocked users, delete account | F8–F11 |
-| A36 Thông báo xử phạt | Reason, end date, appeal placeholder | F12 |
+| A36 Thông báo xử phạt | Reason, end date and "Kháng nghị" with the `appealToken` of the 403 body (`GET /sanctions/{id}`, `POST /sanctions/{id}/appeal`) | F12, moderation-api FM3 |
 
 Deep links (declare them in the manifest and route them in Navigation):
 

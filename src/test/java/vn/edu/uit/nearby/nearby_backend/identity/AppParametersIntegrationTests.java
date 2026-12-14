@@ -21,7 +21,7 @@ class AppParametersIntegrationTests {
 
 	@Test
 	void readsSeededDecimalParameter() {
-		assertThat(appParameters.getDouble("reputation.gps_confirmed_weight")).isEqualTo(1.2);
+		assertThat(appParameters.getDouble("reputation.c_gps_confirmed")).isEqualTo(1.2);
 	}
 
 	@Test

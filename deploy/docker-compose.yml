@@ -2,12 +2,91 @@
 # Usage (from deploy/):  cp .env.example .env  &&  docker compose up -d
 name: nearby
 
+x-app-environment: &app-environment
+  DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+  DB_USERNAME: ${POSTGRES_USER}
+  DB_PASSWORD: ${POSTGRES_PASSWORD}
+  REDIS_HOST: redis
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
+  JWT_SECRET: ${JWT_SECRET}
+  JWT_ISSUER: ${JWT_ISSUER:-nearby-backend}
+  MINIO_ENDPOINT: http://minio:9000
+  MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
+  MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+  MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+  MINIO_BUCKET: ${MINIO_BUCKET:-nearby-images}
+  # Chat STOMP relay (ADR-13): every app instance connects to the same RabbitMQ
+  WS_RELAY_ENABLED: "true"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+  # FCM push: path of the service account file inside the container; empty = pushes are skipped
+  FCM_CREDENTIALS: ${FCM_CREDENTIALS:-}
+  MAIL_ENABLED: ${MAIL_ENABLED:-false}
+  MAIL_HOST: ${MAIL_HOST:-}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_SMTP_AUTH: "true"
+  MAIL_STARTTLS: "true"
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  SMS_PROVIDER: ${SMS_PROVIDER:-esms}
+  ESMS_API_KEY: ${ESMS_API_KEY:-}
+  ESMS_SECRET_KEY: ${ESMS_SECRET_KEY:-}
+  ESMS_BRANDNAME: ${ESMS_BRANDNAME:-}
+  ESMS_SMS_TYPE: ${ESMS_SMS_TYPE:-2}
+  ESMS_SANDBOX: ${ESMS_SANDBOX:-false}
+  SMS_OTP_TEMPLATE: ${SMS_OTP_TEMPLATE}
+  OTP_HASH_SECRET: ${OTP_HASH_SECRET}
+  EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL}
+  PASSWORD_RESET_URL: ${PASSWORD_RESET_URL}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+  # Payment (FR-PM, docs/setup-local.md section 10); SANDBOX is never enabled here
+  PAYMENT_AES_KEY: ${PAYMENT_AES_KEY}
+  PAYMENT_ENABLED_PROVIDERS: ${PAYMENT_ENABLED_PROVIDERS:-VNPAY}
+  PAYMENT_DEFAULT_PROVIDER: ${PAYMENT_DEFAULT_PROVIDER:-VNPAY}
+  VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+  VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+  VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+  VNPAY_API_URL: ${VNPAY_API_URL:-https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+  VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-nearby://payment-result}
+  VNPAY_SERVER_IP: ${VNPAY_SERVER_IP:-}
+  VNPAY_ALLOWED_IPS: ${VNPAY_ALLOWED_IPS:-}
+  # Admin Console second factor (FR-AD-01, docs/setup-local.md section 11)
+  ADMIN_TOTP_AES_KEY: ${ADMIN_TOTP_AES_KEY}
+  ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-}
+  SPRING_DOCKER_COMPOSE_ENABLED: "false"
+
+x-app-service: &app-service
+  image: ${APP_IMAGE:-ghcr.io/nearby/nearby-backend:latest}
+  build:
+    context: ..
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    minio:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+  volumes:
+    # Put the Firebase service account file here (e.g. ./secrets/fcm.json) and set FCM_CREDENTIALS=/run/secrets/fcm.json
+    - ./secrets:/run/secrets:ro
+  expose:
+    - "8080"
+
 services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
     depends_on:
-      app:
+      app-1:
+        condition: service_healthy
+      app-2:
         condition: service_healthy
     ports:
       - "80:80"
@@ -30,67 +109,32 @@ services:
     # Renew twice a day; issue the first certificate manually, see deploy/README.md
     entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
 
-  app:
-    image: ${APP_IMAGE:-ghcr.io/nearby/nearby-backend:latest}
-    build:
-      context: ..
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
+  # ADR-12, ch2 "2 bản sao ứng dụng vai trò api và realtime; 1 bản sao worker": one image, three containers.
+  # The two web replicas serve REST and /ws behind Nginx; the worker runs the scheduled jobs (ShedLock keeps
+  # one run per tick even if more workers are added). Flyway migrates once (PostgreSQL advisory lock).
+  app-1:
+    <<: *app-service
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
-      DB_USERNAME: ${POSTGRES_USER}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      REDIS_HOST: redis
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_ISSUER: ${JWT_ISSUER:-nearby-backend}
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT}
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
-      MINIO_BUCKET: ${MINIO_BUCKET:-nearby-images}
-      # Chat STOMP relay (ADR-13): every app instance connects to the same RabbitMQ
-      WS_RELAY_ENABLED: "true"
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_USER: ${RABBITMQ_USER}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-      # FCM push: path of the service account file inside the container; empty = pushes are skipped
-      FCM_CREDENTIALS: ${FCM_CREDENTIALS:-}
-      MAIL_ENABLED: ${MAIL_ENABLED:-false}
-      MAIL_HOST: ${MAIL_HOST:-}
-      MAIL_PORT: ${MAIL_PORT:-587}
-      MAIL_SMTP_AUTH: "true"
-      MAIL_STARTTLS: "true"
-      MAIL_USERNAME: ${MAIL_USERNAME:-}
-      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-}
-      SMS_PROVIDER: ${SMS_PROVIDER:-esms}
-      ESMS_API_KEY: ${ESMS_API_KEY:-}
-      ESMS_SECRET_KEY: ${ESMS_SECRET_KEY:-}
-      ESMS_BRANDNAME: ${ESMS_BRANDNAME:-}
-      ESMS_SMS_TYPE: ${ESMS_SMS_TYPE:-2}
-      ESMS_SANDBOX: ${ESMS_SANDBOX:-false}
-      SMS_OTP_TEMPLATE: ${SMS_OTP_TEMPLATE}
-      OTP_HASH_SECRET: ${OTP_HASH_SECRET}
-      EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL}
-      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
-      SPRING_DOCKER_COMPOSE_ENABLED: "false"
-    volumes:
-      # Put the Firebase service account file here (e.g. ./secrets/fcm.json) and set FCM_CREDENTIALS=/run/secrets/fcm.json
-      - ./secrets:/run/secrets:ro
-    expose:
-      - "8080"
+      <<: *app-environment
+      APP_RUNTIME_ROLES: api,realtime
+      # The bootstrap admin is created once, by the worker (three concurrent inserts would race)
+      ADMIN_EMAIL: ""
+      ADMIN_PASSWORD: ""
+
+  app-2:
+    <<: *app-service
+    environment:
+      <<: *app-environment
+      APP_RUNTIME_ROLES: api,realtime
+      # The bootstrap admin is created once, by the worker (three concurrent inserts would race)
+      ADMIN_EMAIL: ""
+      ADMIN_PASSWORD: ""
+
+  worker:
+    <<: *app-service
+    environment:
+      <<: *app-environment
+      APP_RUNTIME_ROLES: worker
 
   postgres:
     image: postgis/postgis:17-3.5

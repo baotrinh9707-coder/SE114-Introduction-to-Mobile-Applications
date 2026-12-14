@@ -46,6 +46,7 @@ public class NotificationSettingsController {
 
 	@Operation(summary = "Save the push preferences and quiet hours (A30)")
 	@PutMapping(ApiPaths.NOTIFICATION_PREFERENCES)
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400",
 			description = "VALIDATION_FAILED: SYSTEM switched off, MARKETING without the PUSH_MARKETING consent, "
 					+ "quiet hours that start and end together, or an unknown time zone")

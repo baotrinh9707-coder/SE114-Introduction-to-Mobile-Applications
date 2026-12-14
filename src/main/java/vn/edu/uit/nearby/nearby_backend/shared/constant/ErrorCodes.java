@@ -84,13 +84,13 @@ public final class ErrorCodes {
 
 	public static final String LOCATION_CONSENT_REQUIRED = "LOCATION_CONSENT_REQUIRED";
 
-	public static final String CANNOT_LOCK_OWN_ACCOUNT = "CANNOT_LOCK_OWN_ACCOUNT";
+	public static final String CHECK_IN_WINDOW_CLOSED = "CHECK_IN_WINDOW_CLOSED";
 
-	public static final String CANNOT_LOCK_ADMIN = "CANNOT_LOCK_ADMIN";
+	public static final String CHECK_IN_NONCE_INVALID = "CHECK_IN_NONCE_INVALID";
+
+	public static final String CHECK_IN_FIX_STALE = "CHECK_IN_FIX_STALE";
 
 	public static final String ACCOUNT_STATUS_CONFLICT = "ACCOUNT_STATUS_CONFLICT";
-
-	public static final String INVALID_SUSPENSION_PERIOD = "INVALID_SUSPENSION_PERIOD";
 
 	public static final String ACCOUNT_DELETION_BLOCKED = "ACCOUNT_DELETION_BLOCKED";
 
@@ -155,6 +155,148 @@ public final class ErrorCodes {
 	public static final String BUMP_TOO_SOON = "BUMP_TOO_SOON";
 
 	public static final String BUMP_LIMIT_REACHED = "BUMP_LIMIT_REACHED";
+
+	public static final String VERSION_CONFLICT = "VERSION_CONFLICT";
+
+	public static final String TRANSACTION_NOT_FOUND = "TRANSACTION_NOT_FOUND";
+
+	public static final String LISTING_NOT_AVAILABLE = "LISTING_NOT_AVAILABLE";
+
+	public static final String LISTING_AREA_EXPIRED = "LISTING_AREA_EXPIRED";
+
+	public static final String OFFER_ALREADY_OPEN = "OFFER_ALREADY_OPEN";
+
+	public static final String INVALID_OFFER_PRICE = "INVALID_OFFER_PRICE";
+
+	public static final String TRANSACTION_NOT_OFFERED = "TRANSACTION_NOT_OFFERED";
+
+	public static final String TRANSACTION_ALREADY_ACCEPTED = "TRANSACTION_ALREADY_ACCEPTED";
+
+	public static final String LISTING_ALREADY_RESERVED = "LISTING_ALREADY_RESERVED";
+
+	public static final String TRANSACTION_NOT_ACCEPTED = "TRANSACTION_NOT_ACCEPTED";
+
+	public static final String CONFIRMATION_RECORDED = "CONFIRMATION_RECORDED";
+
+	public static final String DISPUTE_OPEN = "DISPUTE_OPEN";
+
+	public static final String SALE_DENY_WINDOW_CLOSED = "SALE_DENY_WINDOW_CLOSED";
+
+	public static final String COUNTERPART_UNAVAILABLE = "COUNTERPART_UNAVAILABLE";
+
+	public static final String NOT_A_CHAT_PARTNER = "NOT_A_CHAT_PARTNER";
+
+	public static final String APPOINTMENT_NOT_FOUND = "APPOINTMENT_NOT_FOUND";
+
+	public static final String INVALID_APPOINTMENT_STATE = "INVALID_APPOINTMENT_STATE";
+
+	// Reputation (FR-RP-02..04, UC-RV-01)
+
+	public static final String REVIEW_WINDOW_CLOSED = "REVIEW_WINDOW_CLOSED";
+
+	public static final String REVIEW_EXISTS = "REVIEW_EXISTS";
+
+	public static final String TX_STATE_CONFLICT = "TX_STATE_CONFLICT";
+
+	public static final String INVALID_REVIEW_STATE = "INVALID_REVIEW_STATE";
+
+	public static final String REVIEW_NOT_FOUND = "REVIEW_NOT_FOUND";
+
+	// Payment (FR-PM, plan docs/plans/payment-plan.md)
+
+	public static final String SAFE_PAYMENT_LIMIT = "SAFE_PAYMENT_LIMIT";
+
+	public static final String PAYMENT_ALREADY_INITIATED = "PAYMENT_ALREADY_INITIATED";
+
+	public static final String GATEWAY_UNAVAILABLE = "GATEWAY_UNAVAILABLE";
+
+	public static final String PAYMENT_ALREADY_RELEASED = "PAYMENT_ALREADY_RELEASED";
+
+	public static final String PAYMENT_METHOD_UNAVAILABLE = "PAYMENT_METHOD_UNAVAILABLE";
+
+	public static final String INVALID_BANK = "INVALID_BANK";
+
+	public static final String INVALID_ACCOUNT_NUMBER = "INVALID_ACCOUNT_NUMBER";
+
+	public static final String PAYMENT_NOT_FOUND = "PAYMENT_NOT_FOUND";
+
+	public static final String PAYMENT_STATUS_CONFLICT = "PAYMENT_STATUS_CONFLICT";
+
+	public static final String PAYOUT_ACCOUNT_UNAVAILABLE = "PAYOUT_ACCOUNT_UNAVAILABLE";
+
+	public static final String REFUND_NOT_FOUND = "REFUND_NOT_FOUND";
+
+	public static final String PAYOUT_BATCH_NOT_FOUND = "PAYOUT_BATCH_NOT_FOUND";
+
+	public static final String PAYMENT_PROVIDER_UNKNOWN = "PAYMENT_PROVIDER_UNKNOWN";
+
+	// End of Payment block
+
+	// Moderation (FR-MD, plan docs/plans/moderation-admin-plan.md)
+
+	public static final String REPORT_DUPLICATE = "REPORT_DUPLICATE";
+
+	public static final String SELF_REPORT_NOT_ALLOWED = "SELF_REPORT_NOT_ALLOWED";
+
+	public static final String REASON_REQUIRED = "REASON_REQUIRED";
+
+	public static final String ADMIN_TARGET_FORBIDDEN = "ADMIN_TARGET_FORBIDDEN";
+
+	public static final String SAME_OPERATOR_FORBIDDEN = "SAME_OPERATOR_FORBIDDEN";
+
+	public static final String INVALID_REPORT_ACTION = "INVALID_REPORT_ACTION";
+
+	public static final String INVALID_DISPUTE_ACTION = "INVALID_DISPUTE_ACTION";
+
+	public static final String DISPUTE_WINDOW_CLOSED = "DISPUTE_WINDOW_CLOSED";
+
+	public static final String APPEAL_WINDOW_CLOSED = "APPEAL_WINDOW_CLOSED";
+
+	public static final String APPEAL_EXISTS = "APPEAL_EXISTS";
+
+	public static final String SANCTION_ALREADY_ACTIVE = "SANCTION_ALREADY_ACTIVE";
+
+	public static final String REPORT_STATUS_CONFLICT = "REPORT_STATUS_CONFLICT";
+
+	public static final String DISPUTE_STATUS_CONFLICT = "DISPUTE_STATUS_CONFLICT";
+
+	public static final String SANCTION_STATUS_CONFLICT = "SANCTION_STATUS_CONFLICT";
+
+	public static final String APPEAL_STATUS_CONFLICT = "APPEAL_STATUS_CONFLICT";
+
+	public static final String REPORT_NOT_FOUND = "REPORT_NOT_FOUND";
+
+	public static final String DISPUTE_NOT_FOUND = "DISPUTE_NOT_FOUND";
+
+	public static final String SANCTION_NOT_FOUND = "SANCTION_NOT_FOUND";
+
+	public static final String APPEAL_NOT_FOUND = "APPEAL_NOT_FOUND";
+
+	// End of Moderation block
+
+	// Admin Console (FR-AD-01..04, plan docs/plans/moderation-admin-plan.md)
+
+	public static final String TOTP_ENROLLMENT_REQUIRED = "TOTP_ENROLLMENT_REQUIRED";
+
+	public static final String PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
+
+	public static final String ADMIN_STEP_TOKEN_INVALID = "ADMIN_STEP_TOKEN_INVALID";
+
+	public static final String ADMIN_SESSION_REQUIRED = "ADMIN_SESSION_REQUIRED";
+
+	public static final String ADMIN_SESSION_EXPIRED = "ADMIN_SESSION_EXPIRED";
+
+	public static final String TOTP_UNAVAILABLE = "TOTP_UNAVAILABLE";
+
+	public static final String LAST_SUPER_ADMIN = "LAST_SUPER_ADMIN";
+
+	public static final String STAFF_NOT_FOUND = "STAFF_NOT_FOUND";
+
+	public static final String STAFF_STATUS_CONFLICT = "STAFF_STATUS_CONFLICT";
+
+	public static final String INVALID_STATISTICS_RANGE = "INVALID_STATISTICS_RANGE";
+
+	// End of Admin block
 
 	private ErrorCodes() {
 	}

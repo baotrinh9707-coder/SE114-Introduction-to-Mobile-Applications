@@ -35,6 +35,7 @@ public class BlockController {
 
 	@Operation(summary = "List the users I blocked, most recent first")
 	@GetMapping
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_CURSOR")
 	public CursorPage<BlockedUserResponse> listBlocked(@RequestParam(required = false) @Nullable String cursor,
 			@RequestParam(required = false) @Nullable Integer limit) {

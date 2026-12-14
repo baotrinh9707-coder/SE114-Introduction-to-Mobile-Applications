@@ -6,7 +6,11 @@ This contract covers SRS section 3.1: FR-ID-01 to FR-ID-05, FR-ID-07 to FR-ID-09
 
 | Date | Change | What the app must do |
 |---|---|---|
+| 2026-12-06 | **Removed** `POST /admin/users/{id}/lock`, `/suspend` and `/unlock` (and the codes `CANNOT_LOCK_OWN_ACCOUNT`, `CANNOT_LOCK_ADMIN`, `INVALID_SUSPENSION_PERIOD`). Sanctions moved to the moderation module (plan D1): `POST /admin/sanctions`, `POST /admin/sanctions/{id}/lift` ([moderation-api.md](moderation-api.md) FW6). `403 ACCOUNT_SUSPENDED` / `ACCOUNT_BANNED` now also carry `sanctionId`, `appealDeadline`, and while the appeal window is open `appealToken` + `appealTokenExpiresAt` (plan D4) | W06: use FW6. Android: open A36 with the appeal token (FM3) |
+| 2026-12-02 | Admin Console sign-in moved to `POST /admin/auth/login` with TOTP ([admin-api.md](admin-api.md), FR-AD-01, NFR-30). `POST /auth/login` tokens now always carry role `USER`, also for an admin account; `/admin/**` needs an admin-web session (`403 ADMIN_SESSION_REQUIRED` for an older ADMIN token). `/admin/users` reads need `USER_360_VIEW`, lock/suspend/unlock need `SANCTIONS_MANAGE` (MODERATOR or SUPER_ADMIN). Flow F13 is replaced by FA-W01 | Web console: sign in through FA-W01; Android: nothing changes |
 | 2026-11-22 | `homeArea` is removed from `GET /users/me`, `PUT /users/me` and every other response; the `users.home_area` and `users.verified_area_count` columns are dropped (migration V13, decision DEC-AR-4). It was an unverified copy of the area, which the SRS does not have. `PUT /users/me` ignores a `homeArea` that is still sent | Stop sending and reading `homeArea`. Read the areas from `areas[]` on `GET /users/me` (FR-ID-12) or from `GET /areas/me`; change them only through the [Area API](area-api.md) |
+| 2026-12-06 | `reputation.responseRate` (0..1, four decimals) is now filled on `GET /users/me` once the user has received a first message in the last 30 days; it is updated nightly at 03:30. `GET /users/{userId}` never has it (FR-ID-13) | Additive: show it as a percentage (`0.8333` → "83%"); absent → "—" |
+| 2026-12-01 | `GET /users/me` and `GET /users/{userId}` add `reputation {score, tier, reviewCount, completedCount, responseRate}` (FR-ID-12/13, register ID-W2); `responseRate` is left out until R2 | Additive: show the score with one decimal and the tier on A31 and A11; show "—" for the response rate. Reviews and the trust panel are in the [Reputation API](reputation-api.md) |
 | 2026-11-22 | `GET /users/me` adds `areas[]`; `GET /users/{userId}` adds `localityName` | Additive: show them on A31 and A11 |
 | 2026-11-22 | A query or path value of the wrong type (such as an unknown enum name) and a violated query-parameter constraint now answer `400 VALIDATION_FAILED` with `errors[]`, on every module (before: a `400` without `code`) | Additive: show `errors[]` as for body validation |
 | 2026-11-22 | The seller's active listings for A11 are at `GET /users/{userId}/listings` ([Listing API](listing-api.md#fl9-a-sellers-listings-on-the-public-profile-fr-id-13-a11)) | Additive |
@@ -71,11 +75,9 @@ Error example:
 | 26 | `GET /users/me/blocks` | USER | 200 | FR-ID-14 |
 | 27 | `PUT /users/me/blocks/{userId}` | USER | 204 | FR-ID-14 |
 | 28 | `DELETE /users/me/blocks/{userId}` | USER | 204 | FR-ID-14 |
-| 29 | `GET /admin/users` | ADMIN | 200 | FR-ID-19 |
-| 30 | `GET /admin/users/{userId}` | ADMIN | 200 | FR-ID-19 |
-| 31 | `POST /admin/users/{userId}/lock` | ADMIN | 200 | FR-ID-19 |
-| 32 | `POST /admin/users/{userId}/suspend` | ADMIN | 200 | FR-ID-19 |
-| 33 | `POST /admin/users/{userId}/unlock` | ADMIN | 200 | FR-ID-19 |
+| 29 | `GET /admin/users` | MODERATOR, SUPER_ADMIN (admin-web) | 200 | FR-ID-19 |
+| 30 | `GET /admin/users/{userId}` | MODERATOR, SUPER_ADMIN (admin-web) | 200 | FR-ID-19 |
+| 31–33 | *removed 2026-12-06*: sanctions are `/admin/sanctions` in [moderation-api.md](moderation-api.md) | — | — | FR-MD-05 |
 | 34 | `GET /users/me/trading-gate` | USER | 200 | FR-ID-20 |
 
 Every path in the table is relative to `/api/v1`. Every authenticated endpoint can also return `401 UNAUTHENTICATED`, and every endpoint can return `400 VALIDATION_FAILED`. The per-endpoint tables below list only the other errors.
@@ -84,8 +86,8 @@ Every path in the table is relative to `/api/v1`. Every authenticated endpoint c
 
 ```
 send SMS code --> register with the code --> ACTIVE (phone verified)
-ACTIVE --admin suspend (1/7/30 days)--> SUSPENDED --end reached or admin unlock--> ACTIVE
-ACTIVE or SUSPENDED --admin lock--> BANNED --admin unlock--> ACTIVE
+ACTIVE --moderation SUSPENSION (1/7/30 days)--> SUSPENDED --end reached, lifted or appeal accepted--> ACTIVE
+ACTIVE or SUSPENDED --moderation PERMANENT_BAN--> BANNED --lifted or appeal accepted--> ACTIVE
 ACTIVE --DELETE /users/me--> PENDING_DELETION --login within 7 days--> ACTIVE
 PENDING_DELETION --7 days later--> DELETED (anonymised)
 ```
@@ -276,7 +278,7 @@ Contacting a user who blocked you (chat, offer) will answer `403 CONTACT_NOT_ALL
 
 #### F12. Sanction notice (UC-SP-04, A36)
 
-Reached from F1, F3 or F4 on `403 ACCOUNT_SUSPENDED` / `ACCOUNT_BANNED`. Show the `reason`, for a suspension the end `suspendedUntil` in local time with "Đăng nhập lại sau thời điểm này", and the appeal entry (appeals arrive with the moderation module). After `suspendedUntil`, logging in works again (the backend lifts the suspension itself).
+Reached from F1, F3 or F4 on `403 ACCOUNT_SUSPENDED` / `ACCOUNT_BANNED`. Show the `reason`, for a suspension the end `suspendedUntil` in local time with "Đăng nhập lại sau thời điểm này", and "Kháng nghị" while `appealToken` is present: the appeal itself is flow FM3 of [moderation-api.md](moderation-api.md#fm3-sanction-notice-and-appeal-uc-sp-04-a36). After `suspendedUntil`, logging in works again (the backend lifts the suspension itself).
 
 #### F15. Trading gate before posting, chatting or making an offer (FR-ID-20, UC-LS-01 / UC-CH-01 / UC-TX-01; A06, A10, A12)
 
@@ -302,10 +304,7 @@ Several values can come together; they are listed in FR-ID-20 order. Show them a
 
 #### F13. Admin log in (UC-AD-01, W01)
 
-| Step | Screen / action | API | Success | Errors and UI |
-|---|---|---|---|---|
-| 1 | Email + password | `POST /auth/login` | Decode the access token payload: `roles` must contain `ADMIN`, else call logout and show "Tài khoản này không có quyền quản trị" | As in F3 |
-| 2 | Session | `POST /auth/refresh` | As F4, refresh token in `sessionStorage` | As F4 |
+Replaced on 2026-12-02 by flow FA-W01 of [admin-api.md](admin-api.md#fa-w01-sign-in-first-time-enrollment-and-password-change-uc-ad-01-w01) (password + TOTP, `POST /admin/auth/login`).
 
 #### F14. Find a user and act (UC-AD-04/07, W05 → W06)
 
@@ -313,11 +312,10 @@ Several values can come together; they are listed in FR-ID-20 order. Show them a
 |---|---|---|---|---|
 | 1 | W05: search box (phone, email, name) and status filter | `GET /admin/users?query=&status=&limit=20` | Table, "Tải thêm" with `nextCursor` | `400 INVALID_CURSOR`: reload |
 | 2 | W05: open a row | `GET /admin/users/{userId}` | User 360 with status, `suspendedUntil`, `deletionRequestedAt` | `404 USER_NOT_FOUND` |
-| 3 | W06: "Tạm khoá" 1/7/30 days + reason | `POST /admin/users/{id}/suspend` `{days, reason}` | Replace the account with the response | `400 INVALID_SUSPENSION_PERIOD`. `403 CANNOT_LOCK_OWN_ACCOUNT` / `CANNOT_LOCK_ADMIN` (hide the actions for admins). `409 ACCOUNT_STATUS_CONFLICT` / `CONCURRENT_MODIFICATION`: refetch step 2 |
-| 4 | W06: "Cấm vĩnh viễn" + reason + type the name | `POST /admin/users/{id}/lock` `{reason}` | Same | Same |
-| 5 | W06: "Gỡ" + reason | `POST /admin/users/{id}/unlock` `{reason}` | Same | `409 ACCOUNT_STATUS_CONFLICT`: refetch |
+| 3 | W05: "Xem 360" | `GET /admin/users/{userId}/360` | Flow FW5 of [moderation-api.md](moderation-api.md) | — |
+| 4 | W06: warn, suspend, ban, lift | `POST /admin/sanctions`, `POST /admin/sanctions/{id}/lift` | Flow FW6 of [moderation-api.md](moderation-api.md) | — |
 
-Which actions to show: `ACTIVE` → suspend, ban; `SUSPENDED` → ban, lift; `BANNED` → lift; `PENDING_DELETION`, `DELETED`, any `ADMIN` account and your own account → none.
+Which actions to show: `ACTIVE` → warn, suspend, ban; `SUSPENDED` → ban, lift (on the sanction); `BANNED` → lift; `PENDING_DELETION`, `DELETED`, any `ADMIN` account and your own account → none (`403 ADMIN_TARGET_FORBIDDEN`).
 
 ---
 
@@ -396,7 +394,7 @@ Response `200`:
 }
 ```
 
-The access token is an HS256 JWT. `sub` is the user id, `roles` holds `USER` or `ADMIN` and `sid` is the session (refresh token family). It lives 15 minutes (`JWT_ACCESS_TTL`), and the refresh token lives 30 days (`JWT_REFRESH_TTL`). Only the SHA-256 hash of the refresh token is stored.
+The access token is an HS256 JWT. `sub` is the user id, `roles` holds `USER` (admin-web tokens hold `ADMIN` plus the claims of [admin-api.md](admin-api.md)) and `sid` is the session (refresh token family). It lives 15 minutes (`JWT_ACCESS_TTL`), and the refresh token lives 30 days (`JWT_REFRESH_TTL`). Only the SHA-256 hash of the refresh token is stored.
 
 | Status | Code | When |
 |---|---|---|
@@ -513,7 +511,8 @@ Response `200`:
   "phoneVerified": true,
   "emailVerified": true,
   "createdAt": "2026-10-18T03:00:00Z",
-  "displayNameChangeAllowedAt": "2026-11-17T03:00:00Z"
+  "displayNameChangeAllowedAt": "2026-11-17T03:00:00Z",
+  "reputation": { "score": 62.5, "tier": "NEW", "reviewCount": 1, "completedCount": 1 }
 }
 ```
 
@@ -577,10 +576,11 @@ Response `204`. The image is deleted from storage.
 
 ```json
 { "id": "1b0c...", "displayName": "An Nguyen", "avatarUrl": "https://...", "phoneVerified": true,
-  "joinedAt": "2026-10-18T03:00:00Z", "deleted": false, "localityName": "Linh Trung" }
+  "joinedAt": "2026-10-18T03:00:00Z", "deleted": false, "localityName": "Linh Trung",
+  "reputation": { "score": 50.0, "tier": "NEW", "reviewCount": 0, "completedCount": 0 } }
 ```
 
-Never contains coordinates, phone or email. A deleted account answers `deleted: true` with the name "Người dùng đã xoá", no avatar and no `localityName`. `localityName` is the area label (FR-ID-13): the public neighborhood name of an area that is `VERIFIED` or `EXPIRING`, the active one first. It is left out when no area is valid or the name is not known yet. Rank, score, listings and reviews are added when the Reputation and Listing modules exist. `404 USER_NOT_FOUND` for an unknown id.
+Never contains coordinates, phone or email. A deleted account answers `deleted: true` with the name "Người dùng đã xoá", no avatar and no `localityName`. `localityName` is the area label (FR-ID-13): the public neighborhood name of an area that is `VERIFIED` or `EXPIRING`, the active one first. It is left out when no area is valid or the name is not known yet. `reputation` carries the score (one decimal), tier, published review count and completed trade count (50.0 / NEW for a new user); the reviews themselves are at `GET /users/{userId}/reviews` ([Reputation API](reputation-api.md#fr2-public-profile-reviews-uc-ac-11-a11)) and the listings at `GET /users/{userId}/listings`. `404 USER_NOT_FOUND` for an unknown id.
 
 ---
 
@@ -671,7 +671,7 @@ Listing, Chat and Transaction check the same gate on their own endpoints and ans
 
 ---
 
-## 4. Admin: users (`/admin/users`, ADMIN only)
+## 4. Admin: users (`/admin/users`, admin-web session, USER_360_VIEW)
 
 A `USER` token gets `403 ACCESS_DENIED`, and the attempt is logged with the user id and path (FR-ID-04). The first admin account is created on startup from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
@@ -720,46 +720,9 @@ Response `200` with one item in the format above. `suspendedUntil` and `deletion
 |---|---|---|
 | 404 | `USER_NOT_FOUND` | No account has that id |
 
-### 4.3 `POST /admin/users/{userId}/lock`
+### 4.3 Sanctions (removed here on 2026-12-06)
 
-Bans the account for good. Request: `{ "reason": "Repeated scam reports" }`. The reason is required, max 200 characters. Response `200` with the user, whose `status` is now `BANNED`. An `ACTIVE` or `SUSPENDED` account can be banned.
-
-In one transaction, the backend:
-
-1. sets the account to `BANNED`, so it cannot log in or refresh;
-2. revokes every refresh token of the account;
-3. writes `audit_log` (`USER_LOCKED`, actor, target, reason). If that write fails, the lock is rejected (FR-MD-04);
-4. publishes `UserSanctioned(type BAN)` through the outbox.
-
-After the commit, access tokens issued before the lock are rejected right away (`401`), not only when they expire, and the account's push tokens are dropped.
-
-| Status | Code | When |
-|---|---|---|
-| 403 | `CANNOT_LOCK_OWN_ACCOUNT` | The admin tries to lock their own account |
-| 403 | `CANNOT_LOCK_ADMIN` | The target is another admin |
-| 404 | `USER_NOT_FOUND` | No account has that id |
-| 409 | `ACCOUNT_STATUS_CONFLICT` | The account is already banned, pending deletion or deleted |
-| 409 | `CONCURRENT_MODIFICATION` | Another admin changed the same account at the same time |
-
-### 4.4 `POST /admin/users/{userId}/suspend`
-
-Request: `{ "days": 7, "reason": "Spam" }`. `days` is 1, 7 or 30 (FR-MD-05). Response `200` with the user: `status` is `SUSPENDED` and `suspendedUntil` is now plus `days`. Like a ban, it revokes every session, rejects old access tokens at once, writes `audit_log` (`USER_SUSPENDED`, reason and end) and publishes `UserSanctioned(type SUSPENSION, until)`. The account becomes `ACTIVE` again by itself when the suspension ends.
-
-| Status | Code | When |
-|---|---|---|
-| 400 | `INVALID_SUSPENSION_PERIOD` | `days` is not 1, 7 or 30 |
-| 403 | `CANNOT_LOCK_OWN_ACCOUNT` / `CANNOT_LOCK_ADMIN` | Same as for a ban |
-| 404 | `USER_NOT_FOUND` | No account has that id |
-| 409 | `ACCOUNT_STATUS_CONFLICT` | The account is not `ACTIVE` |
-
-### 4.5 `POST /admin/users/{userId}/unlock`
-
-Lifts a suspension or a ban. Request: `{ "reason": "Appeal accepted" }`. Response `200`; the status goes back to `ACTIVE`. The backend writes `audit_log` (`USER_UNLOCKED`) and publishes `SanctionLifted`.
-
-| Status | Code | When |
-|---|---|---|
-| 404 | `USER_NOT_FOUND` | No account has that id |
-| 409 | `ACCOUNT_STATUS_CONFLICT` | The account is neither suspended nor banned |
+`POST /admin/users/{userId}/lock`, `/suspend` and `/unlock` are gone (moderation plan D1). Use `POST /admin/sanctions` (WARNING, SUSPENSION 1/7/30, PERMANENT_BAN) and `POST /admin/sanctions/{sanctionId}/lift` in [moderation-api.md](moderation-api.md). Identity still applies the account effect in the same transaction: status `SUSPENDED`/`BANNED`, every refresh token revoked, older access tokens rejected at once (`401`), event `UserSanctioned`; a lift sets `ACTIVE` and publishes `SanctionLifted`. The audit row (`USER_WARNED`, `USER_SUSPENDED`, `USER_BANNED`, `SANCTION_LIFTED`) is written by moderation.
 
 ---
 
@@ -768,7 +731,7 @@ Lifts a suspension or a ban. Request: `{ "reason": "Appeal accepted" }`. Respons
 | Event | Published when | Expected consumers |
 |---|---|---|
 | `identity.UserRegistered(userId, registeredAt)` | A phone-verified account is created | Reputation creates the starting snapshot (50 / NEW) |
-| `identity.UserSanctioned(userId, type, until, sanctionedAt)` | An admin suspends (`SUSPENSION`, with `until`) or bans (`BAN`) an account | Listing hides the user's listings. Transaction cancels open transactions without penalizing the other party. Notify drops the push tokens |
+| `identity.UserSanctioned(userId, type, until, sanctionedAt)` | A moderation sanction suspends (`SUSPENSION`, with `until`) or bans (`BAN`) an account | Listing hides the user's listings. Transaction cancels open transactions without penalizing the other party. Notify drops the push tokens |
 | `identity.SanctionLifted(userId, liftedAt)` | A suspension ends or an admin unlocks the account | Listing may show the hidden listings again |
 | `identity.AccountDeletionRequested(userId, deleteAfter)` | The user deletes the account | Notify drops the push tokens |
 | `identity.AccountDeletionCancelled(userId, cancelledAt)` | The user logs in during the grace period | -- |

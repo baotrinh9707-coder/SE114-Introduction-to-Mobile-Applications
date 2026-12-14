@@ -27,6 +27,7 @@ public class PublicProfileController {
 
 	@Operation(summary = "Get a user's public profile; no coordinates and no contact data")
 	@GetMapping(ApiPaths.PUBLIC_PROFILE)
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "USER_NOT_FOUND")
 	public PublicProfileResponse getPublicProfile(@PathVariable UUID userId) {
 		return PublicProfileResponse.from(profileService.getPublicProfile(userId));

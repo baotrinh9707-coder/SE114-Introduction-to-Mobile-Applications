@@ -1,0 +1,923 @@
+{
+	"info": {
+		"_postman_id": "9512ac10-86ea-50db-9f0c-e9551c14c423",
+		"name": "Nearby - Reputation API",
+		"description": "Reviews and reputation (SRS 3.7, FR-RP; UC-RV-01; screens A26, A11, A31). Run the transaction collection first so that transactionId is a COMPLETED transaction between the buyer and the seller (completed within 14 days). Set buyerPhone, buyerPassword, sellerPhone, sellerPassword, transactionId and sellerId in the collection variables, then run the folders in order. Contract: docs/api/reputation-api.md.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8080"
+		},
+		{
+			"key": "buyerPhone",
+			"value": "0912345678"
+		},
+		{
+			"key": "buyerPassword",
+			"value": "Secret123"
+		},
+		{
+			"key": "sellerPhone",
+			"value": "0987654321"
+		},
+		{
+			"key": "sellerPassword",
+			"value": "Secret123"
+		},
+		{
+			"key": "transactionId",
+			"value": ""
+		},
+		{
+			"key": "sellerId",
+			"value": ""
+		},
+		{
+			"key": "buyerToken",
+			"value": ""
+		},
+		{
+			"key": "sellerToken",
+			"value": ""
+		},
+		{
+			"key": "reviewKey",
+			"value": ""
+		},
+		{
+			"key": "reviewId",
+			"value": ""
+		},
+		{
+			"key": "reviewVersion",
+			"value": ""
+		},
+		{
+			"key": "nextCursor",
+			"value": ""
+		}
+	],
+	"item": [
+		{
+			"name": "0. Setup (log in both users)",
+			"item": [
+				{
+					"name": "Log in as the buyer",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/auth/login",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"auth",
+								"login"
+							]
+						},
+						"description": "",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"identifier\": \"{{buyerPhone}}\",\n  \"password\": \"{{buyerPassword}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.collectionVariables.set(\"buyerToken\", pm.response.json().accessToken);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Log in as the seller",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/auth/login",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"auth",
+								"login"
+							]
+						},
+						"description": "",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"identifier\": \"{{sellerPhone}}\",\n  \"password\": \"{{sellerPassword}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.collectionVariables.set(\"sellerToken\", pm.response.json().accessToken);"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "1. A26 review the partner (FR1)",
+			"item": [
+				{
+					"name": "Tag catalogue (200)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/review-tags",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"review-tags"
+							]
+						},
+						"description": "UC-RV-01 step 4: positive tags for 4-5 stars, negative for 1-2, both for 3; appliesTo is the partner's role or BOTH.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"nine tags\", () => pm.expect(pm.response.json().length).to.eql(9));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Review screen context (200)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/review",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"transactions",
+								"{{transactionId}}",
+								"review"
+							]
+						},
+						"description": "UC-RV-01 steps 1-2: partner, listing title, completedAt, closesAt, daysLeft, canReview.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"can review\", () => pm.expect(pm.response.json().canReview).to.eql(true));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Buyer submits (201 PENDING)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "{{reviewKey}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/reviews",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"transactions",
+								"{{transactionId}}",
+								"reviews"
+							]
+						},
+						"description": "FR-RP-02..04. PENDING until the seller reviews or 3 days pass.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"stars\": 5,\n  \"tagCodes\": [\n    \"FRIENDLY\",\n    \"AS_DESCRIBED\"\n  ],\n  \"wouldTradeAgain\": true,\n  \"comment\": \"Người bán thân thiện, hàng đúng mô tả\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+									"pm.test(\"PENDING\", () => pm.expect(pm.response.json().status).to.eql(\"PENDING\"));",
+									"pm.collectionVariables.set(\"reviewId\", pm.response.json().id);",
+									"pm.collectionVariables.set(\"reviewVersion\", pm.response.json().version);"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.collectionVariables.set(\"reviewKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Same key and body replay (201, same id)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "{{reviewKey}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/reviews",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"transactions",
+								"{{transactionId}}",
+								"reviews"
+							]
+						},
+						"description": "Idempotency-Key replay.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"stars\": 5,\n  \"tagCodes\": [\n    \"FRIENDLY\",\n    \"AS_DESCRIBED\"\n  ],\n  \"wouldTradeAgain\": true,\n  \"comment\": \"Người bán thân thiện, hàng đúng mô tả\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+									"pm.test(\"same review\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"reviewId\")));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Edit while PENDING (200)",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"reviews",
+								"{{reviewId}}"
+							]
+						},
+						"description": "FR-RP-04: only while PENDING; send the version.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"stars\": 4,\n  \"tagCodes\": [\n    \"FRIENDLY\"\n  ],\n  \"wouldTradeAgain\": true,\n  \"comment\": \"Người bán thân thiện, hàng đúng mô tả\",\n  \"version\": {{reviewVersion}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.collectionVariables.set(\"reviewVersion\", pm.response.json().version);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Second review is 409 REVIEW_EXISTS",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "{{reviewKey}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/reviews",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"transactions",
+								"{{transactionId}}",
+								"reviews"
+							]
+						},
+						"description": "FR-RP-03, UC-RV-01 E2.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"stars\": 5,\n  \"tagCodes\": [\n    \"FRIENDLY\",\n    \"AS_DESCRIBED\"\n  ],\n  \"wouldTradeAgain\": true,\n  \"comment\": \"Người bán thân thiện, hàng đúng mô tả\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+									"pm.test(\"code REVIEW_EXISTS\", () => pm.expect(pm.response.json().code).to.eql(\"REVIEW_EXISTS\"));"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.collectionVariables.set(\"reviewKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "5 stars with a negative tag is 422",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "{{reviewKey}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/reviews",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"transactions",
+								"{{transactionId}}",
+								"reviews"
+							]
+						},
+						"description": "FR-RP-02 acceptance, UC-RV-01 E5 (as the seller, who has not reviewed yet).",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{sellerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"stars\": 5,\n  \"tagCodes\": [\n    \"RUDE\"\n  ],\n  \"wouldTradeAgain\": true,\n  \"comment\": \"Đúng giờ\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+									"pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.collectionVariables.set(\"reviewKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Seller submits: both PUBLISHED (A1)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "{{reviewKey}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/reviews",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"transactions",
+								"{{transactionId}}",
+								"reviews"
+							]
+						},
+						"description": "UC-RV-01 A1: the partner already reviewed, so both are published at once.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{sellerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"stars\": 4,\n  \"tagCodes\": [\n    \"PUNCTUAL\"\n  ],\n  \"wouldTradeAgain\": true,\n  \"comment\": \"Đúng giờ\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+									"pm.test(\"PUBLISHED\", () => pm.expect(pm.response.json().status).to.eql(\"PUBLISHED\"));"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.collectionVariables.set(\"reviewKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Edit after publication is 409 INVALID_REVIEW_STATE",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/reviews/{{reviewId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"reviews",
+								"{{reviewId}}"
+							]
+						},
+						"description": "FR-RP-04: published reviews cannot change.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"stars\": 5,\n  \"tagCodes\": [\n    \"FRIENDLY\",\n    \"AS_DESCRIBED\"\n  ],\n  \"wouldTradeAgain\": true,\n  \"comment\": \"Người bán thân thiện, hàng đúng mô tả\",\n  \"version\": {{reviewVersion}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 409\", () => pm.response.to.have.status(409));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Context now shows the partner's review",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/review",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"transactions",
+								"{{transactionId}}",
+								"review"
+							]
+						},
+						"description": "FR-RP-04: visible only once both are PUBLISHED; positive tags only.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{buyerToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"partner review\", () => pm.expect(pm.response.json().partnerReview).to.not.eql(null));"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "2. A11 public profile (FR2)",
+			"item": [
+				{
+					"name": "Public reviews, first page (guest, 200)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/users/{{sellerId}}/reviews?limit=20",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"users",
+								"{{sellerId}}",
+								"reviews"
+							],
+							"query": [
+								{
+									"key": "limit",
+									"value": "20"
+								}
+							]
+						},
+						"description": "FR-RP-05: stars, positive tags, comment; never a negative tag.",
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.collectionVariables.set(\"nextCursor\", pm.response.json().nextCursor || \"\");"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Public profile with the reputation block (200)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/users/{{sellerId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"users",
+								"{{sellerId}}"
+							]
+						},
+						"description": "FR-ID-13: reputation {score, tier, reviewCount, completedCount, responseRate: null}.",
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"reputation block\", () => pm.expect(pm.response.json().reputation).to.have.property(\"tier\"));"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "3. A31 trust panel (FR3)",
+			"item": [
+				{
+					"name": "My reputation (200)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/users/me/reputation",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"users",
+								"me",
+								"reputation"
+							]
+						},
+						"description": "FR-ID-12, FR-RP-05: negative tags only as counts.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{sellerToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "My profile with the reputation block (200)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/users/me",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"users",
+								"me"
+							]
+						},
+						"description": "FR-ID-12.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{sellerToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+								]
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}

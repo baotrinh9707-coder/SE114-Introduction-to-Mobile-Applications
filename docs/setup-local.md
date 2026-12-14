@@ -296,3 +296,209 @@ Expect `push_status = SENT` for the push. Other values: `SKIPPED` (no credential
 **Verified.** Without credentials (`FCM_CREDENTIALS` empty) the flow was run on 2026-11-23 against the running backend: registering an account created the welcome notification, `GET /users/me/badges` showed `notificationUnread: 1`, and `PUT /devices/{id}` stored a token. A real push to a real phone was **not** run, because it needs a Firebase project and a device; the FCM calls are covered against a stub server by `FcmPushGatewayTests`.
 
 For production deployment, see [deploy/README.md](../deploy/README.md).
+
+## 10. Payment: account number key, VNPAY sandbox, local callbacks
+
+The payment module (SRS 3.7, contract `docs/api/payment-api.md`) needs one secret to start saving payout accounts and, for a real Safe Payment, a provider account and a public HTTPS address for its callbacks. Without any of them the app still starts: CASH and VietQR work, Safe Payment uses the in-process `SANDBOX` provider, and saving a payout account answers `503 PAYOUT_ACCOUNT_UNAVAILABLE`.
+
+### 10.1 Account number key `PAYMENT_AES_KEY` (FR-PM-02, NFR-14)
+
+**What it is for.** The seller's bank account number is stored encrypted with AES-256-GCM (random 12-byte IV in front of the cipher text, `payout_accounts.account_number_enc`). Only the last four digits are ever shown (`•••• 6789`), never in a response, a log line or the payout CSV.
+
+**Setup.**
+
+1. Generate a key in Git Bash: `openssl rand -base64 32` (44 characters ending in `=`).
+2. Put it in `.env`: `PAYMENT_AES_KEY=<the key>` and restart the backend. Never commit it.
+3. Production: generate a **different** key, put it in `deploy/.env` and in the team's secret store. Losing the key makes every stored account number unreadable (sellers must enter them again); there is no key rotation in R1.
+
+**Manual test.**
+
+1. Log in, then save an account (the password is the account password, FR-PM-02 re-authentication):
+
+```sh
+curl -s -X PUT http://localhost:8080/api/v1/users/me/payout-account -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"bankBin":"970436","accountNumber":"0123456789","accountHolderName":"Nguyen Van A","password":"<password>"}'
+```
+
+   Expect `200` with `"maskedAccountNumber":"•••• 6789"`, `"accountHolderName":"NGUYEN VAN A"` and `payoutLockedUntil` 24 hours ahead.
+2. `docker compose exec postgres psql -U nearby -d nearby -c "select account_last4, length(account_number_enc) from payout_accounts"` shows `6789` and 38 bytes (12 IV + 10 digits + 16 tag), never the number.
+3. Search the backend log for `0123456789`: no line contains it.
+
+**Troubleshooting.**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `503 PAYOUT_ACCOUNT_UNAVAILABLE` | `PAYMENT_AES_KEY` empty | Set it and restart |
+| The app does not start: `PAYMENT_AES_KEY must be base64 of 32 bytes` | Wrong length or not base64 | Generate it again with `openssl rand -base64 32` |
+| Old accounts fail to decrypt after a key change | The key changed | Put the old key back; the sellers re-enter their accounts otherwise |
+
+### 10.2 VNPAY sandbox (priority 1, SRS `tab:providers`, ADR-15)
+
+**What it is for.** Safe Payment (FR-PM-04): the buyer pays price + 2 % on VNPAY's page, VNPAY tells the backend through the IPN (FR-PM-05), the platform records the held money in the ledger, and refunds go back through VNPAY's refund API (FR-PM-08).
+
+**Setup.**
+
+1. Open `https://sandbox.vnpayment.vn/devreg/` (test merchant registration). Fill the website name, the website address (the tunnel address of step 4 is fine), your email and a password. No company papers are asked.
+2. The VNPAY email gives the **terminal code** (`vnp_TmnCode`), the **hash secret** (`vnp_HashSecret`), the sandbox payment URL, the merchant portal login and the test cards. Keep the secret out of git.
+3. In `.env`:
+
+```
+PAYMENT_ENABLED_PROVIDERS=SANDBOX,VNPAY
+PAYMENT_DEFAULT_PROVIDER=VNPAY
+VNPAY_TMN_CODE=<from the email>
+VNPAY_HASH_SECRET=<from the email>
+VNPAY_PAY_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+VNPAY_API_URL=https://sandbox.vnpayment.vn/merchant_webapi/api/transaction
+VNPAY_RETURN_URL=<the app deep link, or https://<tunnel>/ for a browser test>
+VNPAY_SERVER_IP=<your public IP, for querydr and refund>
+```
+
+   With `VNPAY` enabled and the code or secret empty the app refuses to start and names the missing variable.
+4. Start a tunnel to the local backend (VNPAY cannot reach `localhost` and requires HTTPS for the IPN): `cloudflared tunnel --url http://localhost:8080` (free, no account) or `ngrok http 8080`; copy the `https://...` address.
+5. In the sandbox merchant portal, terminal settings, set the **IPN URL** to `https://<tunnel>/api/v1/payments/webhooks/vnpay`.
+
+**Manual test** (expected results after each step).
+
+1. Create an ACCEPTED transaction of 500 000 VND (offer and accept, `docs/api/transaction-api.md`), choose `SAFE_PAYMENT` (`PUT /transactions/{id}/payment-method`) and start it: `POST /transactions/{id}/payments/safe` with an `Idempotency-Key`. Expect `201` with `"provider":"VNPAY"`, `"total":510000` and a `paymentUrl` on `sandbox.vnpayment.vn`.
+2. Open the URL in a browser and pay with a test card from the email.
+3. The backend log shows `Payment callback VNPAY ... APPLIED`; `select provider, processing_result from payment_webhook_events order by received_at desc limit 3` has one `APPLIED` row; `GET /payments/{id}` shows `SUCCEEDED_HELD`.
+4. `select journal_id, sum(debit) - sum(credit) from ledger_entries group by journal_id` returns 0 for every journal; the CAPTURE journal is `GATEWAY_CLEARING 510000 / ESCROW_LIABILITY 510000`.
+5. Replay the IPN with curl (copy the query string of the stored row): `curl -s "https://<tunnel>/api/v1/payments/webhooks/vnpay?<query>"` answers `{"RspCode":"02",...}` (already confirmed), a new `DUPLICATE` row appears, nothing else changes. Change one digit of `vnp_Amount` and send it again: answer `{"RspCode":"97",...}`, a `REJECTED` row, nothing changes.
+6. Cancel the transaction (`POST /transactions/{id}/cancel`): the payment goes `REFUND_PENDING`, the log shows the refund call, then `REFUNDED`, and the ledger has the `REFUND_REQUEST` and `REFUND_SETTLE` journals.
+
+**Troubleshooting.**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A real IPN answers `97` | The hash input differs: URL-encoding of the values, the sort order, or the secret | Compare `vnp_SecureHash` with the one computed from the stored `raw_payload`; check `VNPAY_HASH_SECRET` |
+| IPN answers `01` | `vnp_TxnRef` is not one of our payment codes (another terminal, or the payment was made on another database) | Pay again from a payment created by this backend |
+| No IPN at all | Wrong IPN URL in the portal, or the tunnel is down | Open `https://<tunnel>/actuator/health`; fix the portal URL |
+| `503 GATEWAY_UNAVAILABLE` on querydr or refund | VNPAY timeout or `VNPAY_API_URL` wrong | The jobs retry; check the URL |
+
+### 10.3 Without a provider account: the SANDBOX provider
+
+`SANDBOX` (enabled by default locally, never in production) answers like a provider without leaving the machine: the `paymentUrl` is a placeholder, nothing is paid, and you play the provider's part by sending the callback yourself, signed with `PAYMENT_SANDBOX_SECRET` (HMAC-SHA256 of the raw body, hex):
+
+```sh
+BODY='{"orderId":"<gatewayOrderId from GET /payments/{id}>","transactionNo":"SBX-1","amount":510000,"status":"PAID"}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "local-sandbox-callback-secret" | sed 's/^.* //')
+curl -s -X POST http://localhost:8080/api/v1/payments/webhooks/sandbox -H "Content-Type: application/json" \
+  -H "X-Sandbox-Signature: $SIG" -d "$BODY"
+```
+
+Expect `{"result":"APPLIED"}` and the payment `SUCCEEDED_HELD`; the same command again answers `{"result":"DUPLICATE"}`; a wrong signature answers `401` with `{"result":"REJECTED"}`. `"status":"FAILED"` marks the payment FAILED. Refunds through SANDBOX complete at once.
+
+### 10.4 VietQR (FR-PM-03)
+
+Scan the QR of `POST /transactions/{id}/payments/vietqr` (render `qrPayload` as a QR code, for example with any online QR generator or `qrencode -t ansiutf8 "<qrPayload>"`) with two Vietnamese banking apps (FR-PM-03 acceptance): both must fill the bank, the account, the amount and the memo `HL-<code>`. No money needs to move: cancel in the bank app.
+
+**Verified.** 2026-12-01, in the payment worktree: `openssl rand -base64 32` produces a 44-character key that the cipher accepts (`AccountNumberCipherTests` uses keys of the same shape); the automated tests cover encryption, masking, the log scan, signed VNPAY and SANDBOX callbacks, replays and forgeries. **Run 2026-12-01 on the merged `feature/payment` (`bootRun`, Docker compose):** 10.1 steps 1–3 (save answers `200` with `•••• 6789`, `NGUYEN VAN A` and the 24-hour lock; a wrong password answers `400 CURRENT_PASSWORD_INVALID`; the database row is `6789|38`; the backend log has no line with `0123456789`); 10.3 (a wrong signature answers `401 {"result":"REJECTED"}`, a signed callback for an unknown order `404 {"result":"ORDER_NOT_FOUND"}`); `GET /banks` lists 48 banks. **Still not run:** the 503 without a key (covered by `PaymentConfigurationTests`), 10.3 with a real payment, the manual steps of 10.4 (`bootRun` was not started in this worktree because its ports are shared with a parallel worktree; the main session runs them at merge time), a real VNPAY sandbox payment (needs your VNPAY sandbox account, register PM-W4), the tunnel, and scanning a QR with banking apps (needs phones).
+
+## 11. Admin Console second factor (FR-AD-01, NFR-30)
+
+**What it is for.** Staff sign in to the Admin Console with password **and** a 6-digit TOTP code (RFC 6238, 30 s) from an authenticator app (Google Authenticator, Microsoft Authenticator, 2FAS, ...). The shared seed of each staff account is stored encrypted with AES-256-GCM in `users.totp_secret_enc`; the key lives outside the database in `ADMIN_TOTP_AES_KEY` (ch4 "seed TOTP mã hoá AES-256-GCM với khoá ngoài CSDL"). Contract: [`api/admin-api.md`](api/admin-api.md) flow FA-W01. Without the key the app still starts; only the admin sign-in answers `503 TOTP_UNAVAILABLE`. A malformed key stops the start-up.
+
+**Setup.**
+
+1. Generate a key in Git Bash: `openssl rand -base64 32` (44 characters ending in `=`).
+2. Put it in `.env`: `ADMIN_TOTP_AES_KEY=<the key>`, and set the bootstrap admin: `ADMIN_EMAIL=admin@example.com`, `ADMIN_PASSWORD=<at least 8 characters, letters and digits>`. Restart the backend. Never commit the key.
+3. Production: a **different** key in `deploy/.env` (and the team's secret store). Losing it makes every stored seed unreadable: a SUPER_ADMIN must then reset TOTP of every staff account (`POST /api/v1/admin/staff/{id}/reset-totp`), and the last SUPER_ADMIN needs a database fix (`UPDATE users SET totp_secret_enc = NULL WHERE email = '...'`) to enrol again.
+4. Optional: `ADMIN_ALLOWED_CIDRS=203.0.113.0/24,198.51.100.7` restricts every `/api/v1/admin/**` call to those addresses (NFR-30, D18); empty = any address.
+5. A TOTP generator for the manual test: an authenticator app on your phone, or `oathtool` (`choco install oath-toolkit`, or the `oath-toolkit` package of WSL/Linux), or the Python one-liner below (no install):
+
+```sh
+python -c "import base64,hmac,hashlib,struct,time,sys;s=sys.argv[1];k=base64.b32decode(s.upper()+'='*(-len(s)%8));h=hmac.new(k,struct.pack('>Q',int(time.time()//30)),hashlib.sha1).digest();o=h[-1]&15;print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))" <SECRET>
+```
+
+**Manual test** (Git Bash, backend on `http://localhost:8080`, `docker compose up -d` and `./gradlew bootRun`).
+
+1. Sign in with the bootstrap admin without a code:
+
+```sh
+curl -s -X POST http://localhost:8080/api/v1/admin/auth/login -H "Content-Type: application/json" \
+  -d '{"identifier":"admin@example.com","password":"<ADMIN_PASSWORD>"}'
+```
+
+   Expect `403` with `"code":"TOTP_ENROLLMENT_REQUIRED"` and an `enrollmentToken`.
+2. `curl -s -X POST http://localhost:8080/api/v1/admin/auth/totp/enrollment -H "Content-Type: application/json" -d '{"enrollmentToken":"<token>"}'` → `secret` and `otpauthUri`. Add the `otpauthUri` to the authenticator app (paste it into any QR generator, or type `secret`), or run `oathtool --totp -b <secret>` / the Python line above.
+3. Confirm: `.../totp/enrollment/confirm` with `{"enrollmentToken":"<token>","code":"<6 digits>"}` → `403 PASSWORD_CHANGE_REQUIRED` with `passwordChangeToken` (the bootstrap admin must choose its own password, ch6).
+4. `.../admin/auth/password` with `{"passwordChangeToken":"<token>","newPassword":"<new password>"}` → `200` with `accessToken` and `refreshToken`. Decode the middle part of the access token (`echo <part> | base64 -d`): it holds `"client":"ADMIN_WEB"`, `"mfa":true` and `"adminRoles":["SUPER_ADMIN"]`.
+5. `curl -s http://localhost:8080/api/v1/admin/staff -H "Authorization: Bearer <accessToken>"` → `200` with the admin, `"totpEnrolled":true`.
+6. Sign in again with a wrong code (`"totpCode":"000000"`) → `401 INVALID_CREDENTIALS`; with the current code → `200`; the same code a second time → `401` (replay refused).
+7. Idle timeout: restart with `ADMIN_IDLE_TIMEOUT=1m` in `.env`, sign in, wait 61 seconds, then `POST /api/v1/admin/auth/refresh` with the refresh token → `401 ADMIN_SESSION_EXPIRED`. (With the default, wait 31 minutes.)
+8. Database: `docker compose exec postgres psql -U nearby -d nearby -c "select email, length(totp_secret_enc), encode(totp_secret_enc,'escape') like '%<secret>%' from users where role = 'ADMIN'"` shows 48 bytes (12 IV + 20 seed + 16 tag) and `f`: the base32 secret is not stored.
+9. Append-only. The trigger is per row, so on an empty table `UPDATE 0` proves nothing: first make sure there is a row (any W03–W16 action, or `insert into audit_log (created_at, action, target_type, target_id, reason) values (now(), 'MANUAL_TEST', 'USER', 'setup-local-11', 'manual check')` — the row can never be removed afterwards). Then `docker compose exec postgres psql -U nearby -d nearby -c "update audit_log set reason = 'x'"` fails with `audit_log is append-only: UPDATE refused`; `delete from audit_log` fails the same way. Signing in, enrolling and changing the password on W01 write no audit row (FR-AD-03 acceptance covers W03–W16).
+10. Old Android-style admin token: `POST /api/v1/auth/login` with the admin email and password → its token on `GET /api/v1/admin/staff` gives `403 ACCESS_DENIED`.
+
+**Troubleshooting.**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `503 TOTP_UNAVAILABLE` | `ADMIN_TOTP_AES_KEY` empty | Set it and restart |
+| The app does not start: `ADMIN_TOTP_AES_KEY must be base64 of 32 bytes` | Wrong length or not base64 | Generate it again with `openssl rand -base64 32` |
+| Every correct code answers `401 INVALID_CREDENTIALS` | Phone or PC clock off by more than 30 s; or the code was already used | Sync the clock (Windows: Settings → Time → Sync now; phone: automatic time); wait for the next code |
+| `401 INVALID_CREDENTIALS` for all staff after a key change | The seeds were encrypted with the old key | Put the old key back, or reset TOTP of every account (setup step 3) |
+| `429 LOGIN_LOCKED` | 5 wrong passwords or codes within 15 minutes | Wait `Retry-After` seconds, or `docker compose exec redis redis-cli del login-failures:<email>` locally |
+| `oathtool: command not found` | Not installed (not part of Git Bash) | Use the authenticator app or the Python line of setup step 5 |
+| `403 ACCESS_DENIED` on every admin call | The caller's IP is outside `ADMIN_ALLOWED_CIDRS` | Empty the variable locally |
+
+**Verified.** 2026-12-02, in the admin worktree: `openssl rand -base64 32` gives a 44-character key; the Python generator of setup step 5 gives the RFC 6238 appendix B codes `287082` (T = 59 s) and `081804` (T = 1111111109) for the RFC seed, the same values `TotpTests` checks in Java. The automated tests cover the whole flow against PostgreSQL and Redis: enrollment, forced password change, wrong code, replay, lockout, 29 vs 31 minutes idle, the 8-hour limit, the append-only trigger, the encrypted seed (`AdminConsoleApiIntegrationTests`, `AdminAuthServiceIntegrationTests`, `AdminSchemaIntegrationTests`, `TotpKeyTests`). **Run 2026-12-02 on the merged `feature/payment` (`bootRun`, throwaway bootstrap admins `manualtest-*@example.com`, the Python generator of step 5):** step 1 `403 TOTP_ENROLLMENT_REQUIRED`; step 2 a 32-character secret and an `otpauth://totp/` URI; step 3 `403 PASSWORD_CHANGE_REQUIRED`; step 4 token claims `client=ADMIN_WEB`, `mfa=true`, `adminRoles=[SUPER_ADMIN]`; step 5 `200` with `totpEnrolled:true`; step 6 wrong code `401 INVALID_CREDENTIALS`, current code `200`, the same code again `401`; step 7 with `ADMIN_IDLE_TIMEOUT=1m` a refresh at once `200`, after 61 s `401 ADMIN_SESSION_EXPIRED`; step 8 `48|f`; step 9 `UPDATE`/`DELETE` refused by the trigger once the table had a row (it was empty before: see the note in step 9); step 10 `403 ACCESS_DENIED`. **Still not run:** a phone authenticator app, the CIDR allowlist. Earlier note: steps 1–10 against a running backend (`bootRun` is not started in this worktree because its ports are shared with a parallel worktree; the main session runs them at merge time), and a phone authenticator app (`oathtool` is not installed on this machine).
+
+## 12. Scheduled jobs on several instances (ShedLock, NFR-20)
+
+**What it is for.** NFR-20: "job định kỳ chỉ chạy trên một instance". Every `@Scheduled` job (20 of them: payment release and refund retries every minute, sanction and suspension expiry, retention jobs, the nightly reputation recompute, ...) takes a lock in the PostgreSQL table `shedlock` (Flyway V22) before it runs, so with two backends behind a load balancer each tick runs once. The lock is named `<module>.<Class>.<method>`; times come from the database clock (`usingDbTime`) and are stored as UTC wall time. One task is not locked on purpose: `RedisUserPresence.renewLocalSessions` renews the WebSocket sessions of its own JVM. Register row X-W2.
+
+**Setup.** Nothing to install: the table is created by Flyway on start-up. Defaults (`SchedulerLockConfig`): a crashed instance frees a lock after 10 minutes (1 hour for the nightly and retention jobs); a finished run keeps it 20 seconds (`app.scheduler-lock.lock-at-least-for`, environment variable `SCHEDULER_LOCK_AT_LEAST_FOR`), so an instance whose clock is a few seconds late cannot run the same cron tick again. Do not set it to 0 outside tests.
+
+**Manual test: two instances, one database.**
+
+1. Build once: `./gradlew bootJar`. Use a Java 25 runtime (`java -version`; the Gradle toolchain may be under `~/.jdks`).
+2. Start the containers (`docker compose up -d`), then two instances with ShedLock debug logs (Git Bash; the environment variables of section 2 must be set, `.env` is read from the working folder):
+   ```sh
+   SERVER_PORT=8080 java -jar build/libs/nearby_backend-0.0.1-SNAPSHOT.jar --logging.level.net.javacrumbs.shedlock=DEBUG > a.log 2>&1 &
+   SERVER_PORT=8081 java -jar build/libs/nearby_backend-0.0.1-SNAPSHOT.jar --logging.level.net.javacrumbs.shedlock=DEBUG --management.server.port=8091 > b.log 2>&1 &
+   ```
+3. Wait three minutes, then `grep -h "net.javacrumbs" a.log b.log | grep -E "Locked|Not executing"`. Success: for each minute and each of `payment.PaymentJobs.releaseCompleted`, `payment.PaymentJobs.retryRefunds`, `payment.PaymentJobs.queryPendingPayments`, one log says `Locked '<name>'` and the other `Not executing '<name>'. It's locked.`
+4. Database: `docker compose exec postgres psql -U nearby -d nearby -c "select name, lock_until, locked_at, locked_by from shedlock order by name"` shows one row per job that has run, `locked_by` the host name, `lock_until` ≈ `locked_at` + 20 s after a short run.
+5. Crash test: stop one instance with `kill -9` while it holds a long lock, and check that the other runs the job again only after `lock_until`.
+
+**Troubleshooting.**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A job never runs on any instance | A row in `shedlock` with `lock_until` far in the future (a crashed instance, a manual insert) | Wait until `lock_until`, or `DELETE FROM shedlock WHERE name = '<name>'` |
+| Every job is skipped on a new table built by hand | `lock_until`/`locked_at` created as `TIMESTAMPTZ`: ShedLock compares with `timezone('utc', CURRENT_TIMESTAMP)` and the session time zone (+07) shifts it by 7 hours | Use V22's `TIMESTAMP` columns |
+| A test calls a job twice and the second call does nothing | `lock-at-least-for` > 0 | Integration tests set `app.scheduler-lock.lock-at-least-for=PT0S` (`@IntegrationTest`) |
+| `UnsupportedClassVersionError ... class file version 69.0` | `java` on the PATH is older than 25 | Run the jar with the Java 25 toolchain |
+
+**Verified.** 2026-12-06 on this branch, steps 1–4 as written (Java 25 Corretto, two jars on 8080/8081 against the compose PostgreSQL): V22 applied on start; ticks 17:18–17:21 (+07): every minute one instance logged `Locked 'payment.PaymentJobs.retryRefunds'` / `queryPendingPayments` / `releaseCompleted` and the other `Not executing ... It's locked.`, which instance won varied per tick; at 17:20 the five-minute jobs `transaction.TradeJobs.runAll`, `moderation.ModerationJobs.expireSanctions`, `identity.SuspensionExpiryJob.liftExpiredSuspensions` ran on one instance only. `shedlock` then had 6 rows, times in UTC, `lock_until` = `locked_at` + 20 s. A first attempt with `TIMESTAMPTZ` columns skipped every run in the integration test (the troubleshooting row). Automated: `ScheduledJobLockTests` (20 jobs locked, unique names, the presence task unlocked), `SchedulerLockIntegrationTests` (a lock held by another instance skips the run; a free one runs). **Not run:** step 5 (crash while holding a long lock); covered by ShedLock's `lockAtMostFor` and the integration test's expired-lock case.
+
+## 13. Runtime roles: api, realtime, worker (ADR-12)
+
+**What it is for.** ADR-12 "một artifact, ba vai trò runtime" and the R1 topology of `ch2.tex` (2 replicas `api`+`realtime` behind Nginx, 1 `worker` replica for the scheduled jobs). `APP_RUNTIME_ROLES` (property `app.runtime.roles`) lists the roles of an instance, comma separated. In R1 only `worker` switches something: scheduled jobs (`SchedulingConfig`) exist only on an instance with it. `api` and `realtime` are accepted and documented but switch nothing off yet (they always run together in R1; decision P-3). Push notifications still go out from the instance that commits the change (register NT-W5, open).
+
+**Setup.** Locally nothing: the default is all three roles, so `./gradlew bootRun` runs the jobs as before. Production (`deploy/docker-compose.yml`): `app-1` and `app-2` have `APP_RUNTIME_ROLES=api,realtime`, `worker` has `worker`; Nginx sends traffic to `app-1` and `app-2` only; Prometheus scrapes all three. The bootstrap admin (`ADMIN_EMAIL`) is created by the worker only. An unknown role (`wroker`) or an empty list stops the start with `Unknown runtime role ... in app.runtime.roles`.
+
+Spring Modulith **Moments** is switched off (`spring.modulith.moments.enabled: false`): it brings its own `@EnableScheduling`, which made an `api` instance run every job (found by the manual test below).
+
+**Manual test.**
+
+1. `./gradlew bootJar`, then (Git Bash, section 2 variables set):
+   ```sh
+   APP_RUNTIME_ROLES=api,realtime java -jar build/libs/nearby_backend-0.0.1-SNAPSHOT.jar --logging.level.net.javacrumbs.shedlock=DEBUG > api.log 2>&1 &
+   APP_RUNTIME_ROLES=worker SERVER_PORT=8081 java -jar build/libs/nearby_backend-0.0.1-SNAPSHOT.jar --logging.level.net.javacrumbs.shedlock=DEBUG --management.server.port=8091 > worker.log 2>&1 &
+   ```
+2. After two minutes: `grep -c "Locked '" api.log` is `0`; `grep "Locked '" worker.log` lists `payment.PaymentJobs.retryRefunds` and `queryPendingPayments` every minute; `curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/actuator/health` is `200`.
+3. `APP_RUNTIME_ROLES=wroker java -jar ...` stops with the message above.
+4. Production files: `cd deploy && docker compose --env-file .env.example config --quiet` exits 0, and `docker compose --env-file .env.example config | grep APP_RUNTIME_ROLES` shows `api,realtime` twice and `worker` once.
+
+**Troubleshooting.**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Jobs never run in production | No instance has `worker` | Check the `worker` service is up: `docker compose ps worker` |
+| An `api` instance logs `Locked '...'` | A library enabled scheduling by itself (Moments did) | `ApiRoleContextIntegrationTests` names it; switch that feature off |
+| Start fails with `Unknown runtime role` | Typo in `APP_RUNTIME_ROLES` | Use `api`, `realtime`, `worker` |
+
+**Verified.** 2026-12-06: step 4 (compose config, three services with the expected roles). Steps 1–2 first showed the `api` instance running the payment jobs on the `MessageBroker` scheduler; the cause was `spring-modulith-moments`' `@EnableScheduling`; after switching Moments off, from 20:37 to 20:39 the `api` instance logged 0 locks and answered health `200`, the worker logged both payment jobs each minute (6 locks). Automated: `RuntimeRoleTests` (roles → scheduling on/off, default all, typos stop the start), `ApiRoleContextIntegrationTests` (full application as `api,realtime`: no `ScheduledAnnotationBeanPostProcessor`). **Not run:** the production stack itself on a VM (no server here); step 3 is covered by `RuntimeRoleTests`.

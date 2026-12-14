@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.uit.nearby.nearby_backend.areaverification.AreaExpired;
 import vn.edu.uit.nearby.nearby_backend.areaverification.domain.UserArea;
 import vn.edu.uit.nearby.nearby_backend.areaverification.infrastructure.UserAreaRepository;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 /**
  * UC-SY-05 hourly scan: every area whose {@code expires_at} has passed becomes EXPIRED
@@ -36,6 +37,7 @@ public class AreaExpiryJob {
 
 	@Transactional
 	@Scheduled(cron = AreaJobSchedules.HOURLY, zone = AreaJobSchedules.VIETNAM_ZONE)
+	@SchedulerLock(name = "areaverification.AreaExpiryJob.run")
 	public void run() {
 		runAt(clock.instant());
 	}

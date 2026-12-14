@@ -15,6 +15,7 @@ import vn.edu.uit.nearby.nearby_backend.chat.infrastructure.ChatImageRepository;
 import vn.edu.uit.nearby.nearby_backend.chat.infrastructure.ChatImageRepository.ChatImageRow;
 import vn.edu.uit.nearby.nearby_backend.shared.storage.ImageStorage;
 import vn.edu.uit.nearby.nearby_backend.shared.storage.StorageException;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 /**
  * UC-SY-15 hourly, for chat: images not used by a message {@code upload.orphan_ttl_hours}
@@ -49,6 +50,7 @@ public class ChatImageCleanupJob {
 
 	@Transactional
 	@Scheduled(cron = HOURLY, zone = VIETNAM_ZONE)
+	@SchedulerLock(name = "chat.ChatImageCleanupJob.run")
 	public void run() {
 		runAt(clock.instant());
 	}

@@ -81,6 +81,7 @@ public class ConversationController {
 
 	@Operation(summary = "My conversations, newest activity first (A17)")
 	@GetMapping
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_CURSOR")
 	public CursorPage<ConversationView> list(@RequestParam(required = false) @Nullable String cursor,
 			@RequestParam(required = false) @Nullable Integer limit) {
@@ -91,6 +92,7 @@ public class ConversationController {
 			description = "Send the id of the last message received; ask again with the last id returned while "
 					+ "hasMore is true. An unknown checkpoint is INVALID_CURSOR: reload the newest page of each conversation.")
 	@GetMapping("/sync")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_CURSOR: the checkpoint is above the newest message")
 	public SyncResult sync(@RequestParam long afterMessageId) {
 		return queries.sync(CurrentUser.requireId(), afterMessageId);
@@ -98,6 +100,7 @@ public class ConversationController {
 
 	@Operation(summary = "The header of the chat screen: listing, counterpart and whether sending is open (A18)")
 	@GetMapping("/{conversationId}")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "CONVERSATION_NOT_FOUND: unknown, or not a member")
 	public ConversationView detail(@PathVariable UUID conversationId) {
 		return queries.detail(CurrentUser.requireId(), conversationId);
@@ -107,6 +110,7 @@ public class ConversationController {
 			description = "No bound: the newest page. before: the page before that id (scroll up). after: the page "
 					+ "after that id.")
 	@GetMapping("/{conversationId}/messages")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "VALIDATION_FAILED: both before and after")
 	@ApiResponse(responseCode = "404", description = "CONVERSATION_NOT_FOUND")
 	public List<MessageView> messages(@PathVariable UUID conversationId,

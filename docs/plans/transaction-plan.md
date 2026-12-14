@@ -1,6 +1,6 @@
 # Plan: Transaction (`transaction`) and Payment (`payment`)
 
-Status: **v2, 2026-11-24, waiting for approval.** v2 answers D6: several payment providers behind one port, ZaloPay as the first (section "Payment providers"). Decisions D1–D5 and D7–D14 still need the user's answer before Phase T0; no production code yet.
+Status: **v3, 2026-11-24, approved.** All decisions answered (D1–D5 and D7–D14 accepted as recommended; D6 superseded by `docs/plans/payment-plan.md`: VNPAY first, then ZaloPay, MoMo). **T0–T5 done 2026-11-24; T6 done 2026-12-01. Part A complete.**
 
 Sources (SOT = `docs-local/SRS_Hyperlocal_Marketplace_LaTeX/`; re-read the exact passages at the start of every phase):
 
@@ -241,9 +241,13 @@ Each phase re-reads its SRS passages first, ends with `./gradlew build` green, r
 
 #### T0. Groundwork
 
+**Done 2026-11-24.** V17 `transaction_v2`, 15 error codes, `ApiPaths` (`/transactions`, `/appointments`), `transaction` allows `areaverification`, `TransactionSchemaIntegrationTests` (16 tests, incl. 20 parallel accepts). Added beyond the dictionary (DEC-TX-15): one live appointment per transaction, deferred `superseded_by`, append-only trigger on the history.
+
 V17 (`transaction_v2`: drop the V4 table, create `transactions`, `transaction_status_history`, `appointments`, the partial indexes, seed the missing parameters); error codes; `ApiPaths` (`/transactions`, `/appointments`); `package-info` of `transaction` (add `areaverification`) and `chat` (add `payment` when Part B starts); `ListingLookup` already gives status, seller, price and `accept_offers` (check that `ListingSnapshot` has the list price and `accept_offers`; it has both); schema test for the CHECKs, the two partial indexes and the 20-parallel-accepts constraint.
 
 #### T1. Domain (pure Java, test-first)
+
+**Done 2026-11-24.** `transaction.domain`: `Transaction` (every row of `tab:sm-tx`, history entry per transition, hold/resume shifting deadlines), `Appointment` (`tab:sm-appt`, reminder, no-show), `OfferTerms`, `TradeTimings`, `Actor`, `HistoryEntry`, enums. 72 tests; coverage 100 % lines, 95 % branches. Readings DEC-TX-16, DEC-TX-17. `CancellationPolicy`, `Deadlines`, `NoShowRules` and `TransactionParticipants` live inside `Transaction`, `Appointment` and `TradeTimings` rather than as separate classes.
 
 | Class | Responsibility | Key tests (SRS numbers) |
 |---|---|---|
@@ -257,6 +261,8 @@ V17 (`transaction_v2`: drop the V4 table, create `transactions`, `transaction_st
 | `TransactionParticipants` | Roles and the "is a party" check | A third user is 404 |
 
 #### T2. Application (one block per UC: precondition, guards, behaviour, output, events)
+
+**Done 2026-11-24.** `OfferService`, `DealService`, `CompletionService`, `AppointmentService`, `TransactionQueries`, `TradeJobs`, `TradeListeners`, with `TransactionTransitions` (single transition point), `TransactionEffects` (listing, competing offers, appointment, events), `TradeEvents`, `ListingTradeLock` (DEC-TX-18). Events in the module root; SPI `ChatPartners` implemented by chat (CH-W4 closed). Closes LS-W3, LS-W4, LS-W5. Tests: `TransactionFlowIntegrationTests`, `TradeJobsIntegrationTests` (20 parallel accepts, each job twice, interrupted transition).
 
 - **UC-TX-01 offer:** gate, range (`allowsNewContacts` for the listing's area, else `LISTING_AREA_EXPIRED`), block, own listing, listing ACTIVE, open offer, price; insert under the unique index; create the conversation and post the system message through chat (T5); events `OfferCreated`. Replay with the same `Idempotency-Key` returns the same transaction.
 - **UC-TX-03 respond:** accept (lock, `ListingReservations.reserve`, reject the other OFFERED with `OfferRejected`, `TransactionAccepted`) or reject; two accepts at once give one winner and `LISTING_ALREADY_RESERVED`.
@@ -272,9 +278,13 @@ V17 (`transaction_v2`: drop the V4 table, create `transactions`, `transaction_st
 
 #### T3. Public API for other modules
 
+**Done 2026-11-24.** `TransactionModuleApi` implements `OpenTransactionCheck`, `SellerTradeHistory`, `OpenOfferCounts`, `AreaRemovalBlocker`, `AccountDeletionBlocker` (codes OPEN_OFFERS, ACCEPTED_TRANSACTIONS) and the facades `TransactionLookup` (+ `TransactionSnapshot`), `TransactionHold`, `TransactionPaymentStatus`. Closes LS-W1, LS-W2, LS-W6, AR-W1 and the transaction part of ID-W3; TX-W1..W3 move to Open. Test: `TransactionModuleApiIntegrationTests`.
+
 SPIs implemented: `OpenTransactionCheck`, `SellerTradeHistory`, `OpenOfferCounts`, `AreaRemovalBlocker`, `AccountDeletionBlocker`. Facades in the module root: `TransactionLookup` (parties, price, status, `on_hold`, completed count, for Payment, Chat and Reputation), `TransactionHold` (TX-W1..W3), `TransactionPaymentStatus` (Payment writes the copy, D1). Events as listed above. Tests: each SPI, the facade contracts, `ApplicationModules.verify()`.
 
 #### T4. Web
+
+**Done 2026-11-24.** `TransactionController` (offer, list, detail, accept, reject, withdraw, reservations, mark-sold, deny-sale, confirm-handover, confirm-receipt, cancel, propose appointment) and `AppointmentController` (confirm, decline, reschedule, cancel, report-no-show, contest-no-show); `TradeActions` for A22 buttons. Test: `TransactionApiIntegrationTests` (status codes, RFC 9457 bodies, Idempotency-Key replay, version, 404 for strangers). Decision DEC-TX-20.
 
 | Method and path | Success | FR / UC / screen |
 |---|---|---|
@@ -295,9 +305,13 @@ All commands need `Idempotency-Key` and, for transitions, the `version`. Another
 
 #### T5. Closing rows inside `chat`
 
+**Done 2026-11-24.** `TradeSystemMessages` (CH-W1 transaction part, CH-W5) and `TradeNotifications` (NT-W1) in `chat`; 7 notification types added. Concurrency fixes DEC-TX-22 (try-lock per listing, per-row job transactions, async after-commit chat listeners). Tests: `TradeChatIntegrationTests`, `TradeSystemMessagesTests`, `TradeNotificationsTests`.
+
 System messages for every event (`SystemMessagePoster`, dedup by event id), notifications of the reserved TRADE types (`NotificationType` entries exist), the `ChatPartners` SPI implementation (CH-W4, with `NOT_A_CHAT_PARTNER`), `openForTrade` called by the offer flow (CH-W5), `ReceiptConfirmed` and `HandoverConfirmed` notifications with the actions of the "sale marked" type. Tests: each event posts exactly one message and one notification per recipient, even when delivered twice.
 
 #### T6. Contract and definition of done
+
+**Done 2026-12-01.** `docs/api/transaction-api.md` (FT1–FT9, state machines, events, waits, parameters, job); `openapi.yml` regenerated from the running app (18 paths, 14 schemas added; no existing path or schema changed); `docs/postman/nearby-transaction.postman_collection.json` (23 requests, not run); README and prompt links. Found and fixed while exporting: the trade `Point` record replaced the listing map `Point` schema and the new operations renumbered published operationIds; fixed with `@Schema(name = "MeetingPointRequest")` and explicit operationIds, guarded by `OpenApiDocumentIntegrationTests` (DEC-TX-23). No new technology, so no manual setup section.
 
 `docs/api/transaction-api.md` (flows FT1..FT9 with A19–A22, state machines, waits, timers), regenerated `openapi.yml`, `docs/postman/nearby-transaction.postman_collection.json`, README and prompts links; checklist 07; `./gradlew build` green; coverage; status file, roadmap, decision log, register; **no new technology in Part A**, so the manual setup line says so; the report.
 

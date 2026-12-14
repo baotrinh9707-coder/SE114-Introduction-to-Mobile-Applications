@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -29,6 +30,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
 import vn.edu.uit.nearby.nearby_backend.shared.constant.ErrorCodes;
+import vn.edu.uit.nearby.nearby_backend.shared.security.AdminSessionAuthorizationManager.AdminSessionDecision;
 import vn.edu.uit.nearby.nearby_backend.shared.constant.SecurityConstants;
 import vn.edu.uit.nearby.nearby_backend.shared.security.CurrentUser;
 
@@ -58,6 +60,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
 		log.warn("Access denied for user {} on {} {}", CurrentUser.id().map(UUID::toString).orElse("anonymous"),
 				request.getMethod(), request.getRequestURI());
+		if (ex instanceof AuthorizationDeniedException denied
+				&& denied.getAuthorizationResult() instanceof AdminSessionDecision) {
+			return problem(HttpStatus.FORBIDDEN, ErrorCodes.ADMIN_SESSION_REQUIRED,
+					"Sign in to the Admin Console with your password and authenticator code.");
+		}
 		return problem(HttpStatus.FORBIDDEN, ErrorCodes.ACCESS_DENIED, "You are not allowed to perform this action.");
 	}
 

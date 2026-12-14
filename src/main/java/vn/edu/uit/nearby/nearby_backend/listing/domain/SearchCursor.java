@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 import vn.edu.uit.nearby.nearby_backend.shared.constant.ErrorCodes;
 import vn.edu.uit.nearby.nearby_backend.shared.error.InvalidRequestException;
+import vn.edu.uit.nearby.nearby_backend.shared.web.CursorInstant;
 
 /**
  * Position after the last listing of a feed or search page, so pages neither repeat nor
@@ -33,8 +34,8 @@ public record SearchCursor(SortOrder sort, Instant rankedAt, double rank, Instan
 	}
 
 	public String encode() {
-		String raw = String.join(SEPARATOR, VERSION, sort.name(), String.valueOf(rankedAt.toEpochMilli()),
-				Double.toString(rank), String.valueOf(feedAt.toEpochMilli()), id.toString());
+		String raw = String.join(SEPARATOR, VERSION, sort.name(), CursorInstant.format(rankedAt), Double.toString(rank),
+				CursorInstant.format(feedAt), id.toString());
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
 	}
 
@@ -54,9 +55,8 @@ public record SearchCursor(SortOrder sort, Instant rankedAt, double rank, Instan
 					|| SortOrder.valueOf(parts[1]) != expectedSort) {
 				throw invalidCursor();
 			}
-			return Optional.of(new SearchCursor(expectedSort, Instant.ofEpochMilli(Long.parseLong(parts[2])),
-					Double.parseDouble(parts[3]), Instant.ofEpochMilli(Long.parseLong(parts[4])),
-					UUID.fromString(parts[5])));
+			return Optional.of(new SearchCursor(expectedSort, CursorInstant.parse(parts[2]),
+					Double.parseDouble(parts[3]), CursorInstant.parse(parts[4]), UUID.fromString(parts[5])));
 		}
 		catch (IllegalArgumentException ex) {
 			throw invalidCursor();

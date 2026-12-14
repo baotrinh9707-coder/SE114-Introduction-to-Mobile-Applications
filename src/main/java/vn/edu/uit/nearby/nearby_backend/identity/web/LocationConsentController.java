@@ -38,6 +38,7 @@ public class LocationConsentController {
 
 	@Operation(summary = "Give consent to the current terms version")
 	@PutMapping
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "OUTDATED_TERMS_VERSION: termsVersion is not the current one")
 	public LocationConsentResponse grantConsent(@Valid @RequestBody LocationConsentRequest request) {
 		return LocationConsentResponse

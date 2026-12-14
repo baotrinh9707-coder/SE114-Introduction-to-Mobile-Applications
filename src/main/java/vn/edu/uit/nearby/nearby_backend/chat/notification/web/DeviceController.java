@@ -36,6 +36,7 @@ public class DeviceController {
 	@Operation(summary = "Save this installation's FCM token; call it after login and whenever FCM rotates the token",
 			description = "deviceId is the installation id, the same one the app sends at login. One device has one token.")
 	@PutMapping("/{deviceId}")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400",
 			description = "VALIDATION_FAILED: blank or too long id or token, unknown platform")
 	public DeviceResponse registerDevice(@PathVariable String deviceId,

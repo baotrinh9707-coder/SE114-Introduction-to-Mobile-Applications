@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static vn.edu.uit.nearby.nearby_backend.identity.domain.UserFixtures.NOW;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +31,8 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import vn.edu.uit.nearby.nearby_backend.identity.ProfileArea;
 import vn.edu.uit.nearby.nearby_backend.identity.ProfileAreas;
+import vn.edu.uit.nearby.nearby_backend.identity.ProfileReputation;
+import vn.edu.uit.nearby.nearby_backend.identity.ReputationSummary;
 import vn.edu.uit.nearby.nearby_backend.identity.application.IdentityParametersFixture;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.User;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.UserFixtures;
@@ -119,6 +123,20 @@ class ProfileServiceImplTests {
 	}
 
 	@Test
+	@DisplayName("ID-W2, FR-RP-01: without the reputation module profiles show 50.0 / NEW; with it, its summary")
+	void reputationComesFromTheSpi() {
+		givenUserExists();
+		assertThat(profileService.getProfile(user.getId()).reputation()).isEqualTo(ProfileReputation.BASELINE);
+		assertThat(ProfileReputation.BASELINE.score()).isEqualByComparingTo("50.0");
+		ReputationSummary trusted = new ReputationSummary(new BigDecimal("75.0"), "TRUSTED", 3, 4, null);
+		profileService = new ProfileServiceImpl(users, storage, IdentityParametersFixture.seeded(), events,
+				Clock.fixed(NOW, ZoneOffset.UTC), List.of(), List.of(userId -> trusted));
+
+		assertThat(profileService.getProfile(user.getId()).reputation()).isEqualTo(trusted);
+		assertThat(profileService.getPublicProfile(user.getId()).reputation()).isEqualTo(trusted);
+	}
+
+	@Test
 	void profileOfANeverRenamedUserCanBeRenamedNow() {
 		givenUserExists();
 
@@ -135,7 +153,7 @@ class ProfileServiceImplTests {
 		PublicProfile profile = profileService.getPublicProfile(user.getId());
 
 		assertThat(profile).isEqualTo(new PublicProfile(user.getId(), UserFixtures.DISPLAY_NAME,
-				"https://storage/a.jpg", true, user.getCreatedAt(), false, null));
+				"https://storage/a.jpg", true, user.getCreatedAt(), false, null, ProfileReputation.BASELINE));
 	}
 
 	@Test
@@ -273,7 +291,7 @@ class ProfileServiceImplTests {
 
 	private ProfileServiceImpl serviceWith(List<ProfileAreas> profileAreas) {
 		return new ProfileServiceImpl(users, storage, IdentityParametersFixture.seeded(), events,
-				Clock.fixed(NOW, ZoneOffset.UTC), profileAreas);
+				Clock.fixed(NOW, ZoneOffset.UTC), profileAreas, List.of());
 	}
 
 	private record FixedProfileAreas(List<ProfileArea> areas, Optional<String> locality) implements ProfileAreas {

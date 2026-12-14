@@ -45,19 +45,4 @@ class StoredRefreshTokenTests {
 			.isNotEqualTo(RefreshTokenFamily.startFor(userId).familyId());
 	}
 
-	@Test
-	void auditEntryTargetsTheUser() {
-		UUID actorId = UUID.randomUUID();
-		UUID targetId = UUID.randomUUID();
-
-		AuditLogEntry entry = AuditLogEntry.onUser(actorId, AuditAction.USER_LOCKED, targetId, "{}", NOW);
-
-		assertThat(entry.getActorId()).isEqualTo(actorId);
-		assertThat(entry.getTargetId()).isEqualTo(targetId);
-		assertThat(entry.getTargetType()).isEqualTo(AuditLogEntry.USER_TARGET);
-		assertThat(entry.getAction()).isEqualTo(AuditAction.USER_LOCKED);
-		assertThat(entry.getDetail()).isEqualTo("{}");
-		assertThat(entry.getCreatedAt()).isEqualTo(NOW);
-	}
-
 }

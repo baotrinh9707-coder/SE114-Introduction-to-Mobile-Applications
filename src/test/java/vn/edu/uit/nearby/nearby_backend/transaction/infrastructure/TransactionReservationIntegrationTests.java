@@ -57,11 +57,13 @@ class TransactionReservationIntegrationTests {
 
 			assertThatThrownBy(() -> competingAccept.get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
 				.hasCauseInstanceOf(DuplicateKeyException.class)
-				.hasStackTraceContaining("transactions_accepted_listing_uq");
+				.hasStackTraceContaining("transactions_one_accepted_uq");
 			assertThat(statusOf(first)).isEqualTo("ACCEPTED");
 			assertThat(statusOf(second)).isEqualTo("OFFERED");
 
-			int cancelled = this.jdbc.update("UPDATE transactions SET status = 'CANCELLED' WHERE id = ?", first);
+			int cancelled = this.jdbc.update("""
+					UPDATE transactions SET status = 'CANCELLED', cancel_reason_code = 'CHANGED_MIND' WHERE id = ?
+					""", first);
 			assertThat(cancelled).isEqualTo(1);
 			assertThat(accept(second)).isEqualTo(1);
 			assertThat(statusOf(second)).isEqualTo("ACCEPTED");
@@ -72,11 +74,13 @@ class TransactionReservationIntegrationTests {
 	}
 
 	private UUID insertOffer(UUID listing, UUID seller) {
-		return this.jdbc.queryForObject("""
-				INSERT INTO transactions (id, listing_id, buyer_id, seller_id, offered_price)
-				VALUES (gen_random_uuid(), ?, ?, ?, 100000)
-				RETURNING id
-				""", UUID.class, listing, UUID.randomUUID(), seller);
+		return this.jdbc.queryForObject(
+				"""
+						INSERT INTO transactions (id, listing_id, buyer_id, seller_id, origin, status, list_price, current_price)
+						VALUES (gen_random_uuid(), ?, ?, ?, 'OFFER', 'OFFERED', 100000, 100000)
+						RETURNING id
+						""",
+				UUID.class, listing, UUID.randomUUID(), seller);
 	}
 
 	private int accept(UUID id) {

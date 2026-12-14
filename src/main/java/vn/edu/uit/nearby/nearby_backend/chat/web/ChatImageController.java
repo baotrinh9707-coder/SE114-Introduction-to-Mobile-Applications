@@ -37,6 +37,7 @@ public class ChatImageController {
 
 	@Operation(summary = "A presigned PUT URL for one image of a conversation, under the private chat-incoming/ prefix")
 	@PostMapping("/upload-url")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400",
 			description = "INVALID_IMAGE: not JPEG, PNG or WebP (convert HEIC to JPEG), or over 5 242 880 bytes")
 	@ApiResponse(responseCode = "404", description = "CONVERSATION_NOT_FOUND: not a member")
@@ -59,6 +60,7 @@ public class ChatImageController {
 	@Operation(summary = "Status and short-lived links of an image",
 			description = "The sender sees it from the upload on; the other member only once a message uses it.")
 	@GetMapping("/{imageId}")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "IMAGE_NOT_FOUND: not a member, or not sent yet")
 	public ImageStatusView status(@PathVariable UUID imageId) {
 		return images.view(CurrentUser.requireId(), imageId);

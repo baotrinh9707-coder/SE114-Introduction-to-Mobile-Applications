@@ -36,14 +36,19 @@ REST endpoints use `/api/v1`. Use a bearer access token for protected endpoints 
 | `areaverification` | GPS area verification, renewal, and active area selection | [Area API](docs/api/area-api.md) |
 | `listing` | Categories, listing management, image processing, favorites, nearby search, and filters | [Listing API](docs/api/listing-api.md) |
 | `chat` | Conversations, messages, notifications, and push integration | [Chat and Notification API](docs/api/chat-api.md) · [STOMP frames](docs/api/chat-stomp.md) |
-| `transaction` and `reputation` | Database schema for future transaction and reputation services | [Flyway migrations](src/main/resources/db/migration/) |
+| `transaction` | Offers, reservations, appointments, GPS check-in, and transaction completion | [Transaction API](docs/api/transaction-api.md) |
+| `reputation` | Reviews, reputation scores and trust labels | [Reputation API](docs/api/reputation-api.md) |
+| `payment` | Payment methods, refunds, payouts and ledger | [Payment API](docs/api/payment-api.md) |
+| `moderation` | Reports, disputes, sanctions and appeals | [Moderation API](docs/api/moderation-api.md) |
 | `shared` | Security, error handling, storage, and common web utilities | [Code structure](docs/setup-local.md#5-code-structure) |
 
 Import the [Postman collections and local environment](docs/postman/) to try the API. The [OpenAPI definition](docs/api/openapi.yml) is also available in the repository.
 
+Staff sign-in, roles, audit logs and admin workflows are documented in the [Admin Console API](docs/api/admin-api.md) and [Admin Console UI plan](docs/plans/admin-web-ui-plan.md).
+
 ## Architecture
 
-The diagram shows the deployment layout. Local development calls Spring Boot directly. Firebase Cloud Messaging is optional and uses the configuration described in [local setup](docs/setup-local.md#92-firebase-cloud-messaging-real-push-fr-nt-02).
+Local development calls Spring Boot directly. In deployment, Nginx serves two API and WebSocket replicas. A separate worker runs scheduled jobs. Firebase Cloud Messaging is optional and uses the configuration described in [local setup](docs/setup-local.md#92-firebase-cloud-messaging-real-push-fr-nt-02).
 
 ```mermaid
 flowchart LR
@@ -52,7 +57,9 @@ flowchart LR
     FCM["Firebase Cloud Messaging (optional)"] -.->|"push"| A
 
     subgraph VM["Docker Compose"]
-        N --> APP
+        N --> API["app-1 and app-2 (API and realtime)"]
+        API --> APP
+        W["worker (scheduled jobs)"] --> APP
         N --> M[("MinIO")]
 
         subgraph APP["Spring Boot modular monolith"]
@@ -60,8 +67,10 @@ flowchart LR
             ID["identity"]
             AV["areaverification"]
             L["listing"]
-            T["transaction schema"]
-            REP["reputation schema"]
+            T["transaction"]
+            REP["reputation"]
+            PAY["payment"]
+            MOD["moderation"]
             C["chat"]
             SH["shared"]
         end
@@ -87,5 +96,6 @@ flowchart LR
 On Windows, run `.\gradlew.bat build`. Keep Docker running for Testcontainers. The build checks tests, Spring Modulith boundaries, Java formatting, and JaCoCo line coverage (60% overall and 80% for domain and application packages). Run `./gradlew format` if the formatting check reports changes.
 
 - [Local setup and troubleshooting](docs/setup-local.md)
+- [Environment configuration](docs/env-config.md)
 - [GitHub Actions and coverage reports](docs/setup-ci.md)
 - [Deployment guide](deploy/README.md)

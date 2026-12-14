@@ -94,6 +94,7 @@ public class AreaController {
 	@Operation(summary = "Renew an area with a fresh GPS fix within 1 500 m of its center (UC-AR-02)")
 	@Idempotent
 	@PostMapping("/{areaId}/renewals")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "403",
 			description = "LOCATION_CONSENT_REQUIRED | ACCESS_DENIED: the account is not ACTIVE or has no "
 					+ "verified phone")
@@ -113,6 +114,7 @@ public class AreaController {
 
 	@Operation(summary = "Name an area (UC-AR-01 step 9)")
 	@PatchMapping("/{areaId}")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "404", description = "AREA_NOT_FOUND: not one of the caller's areas")
 	@ApiResponse(responseCode = "409", description = "AREA_STATUS_CONFLICT: the area was removed")
 	public AreaResponse rename(@PathVariable UUID areaId, @Valid @RequestBody RenameAreaRequest request) {
@@ -121,6 +123,7 @@ public class AreaController {
 
 	@Operation(summary = "Choose the area that drives the feed and its range (UC-AR-04)")
 	@PutMapping("/active")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_RANGE: rangeLevel is not NEAR, MEDIUM or FAR")
 	@ApiResponse(responseCode = "404", description = "AREA_NOT_FOUND: not one of the caller's areas")
 	@ApiResponse(responseCode = "409", description = "AREA_STATUS_CONFLICT: only a VERIFIED or EXPIRING area")

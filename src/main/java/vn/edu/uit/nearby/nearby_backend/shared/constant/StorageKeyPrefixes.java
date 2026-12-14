@@ -25,6 +25,17 @@ public final class StorageKeyPrefixes {
 	 */
 	public static final String CHAT_IMAGES = "chat-images/";
 
+	/**
+	 * Private originals of evidence photos, never served (FR-MD-01, plan D9).
+	 */
+	public static final String EVIDENCE_INCOMING = "evidence-incoming/";
+
+	/**
+	 * Metadata-free evidence photos, served only to moderators and the uploader (plan
+	 * D9).
+	 */
+	public static final String EVIDENCE_IMAGES = "evidence-images/";
+
 	private StorageKeyPrefixes() {
 	}
 

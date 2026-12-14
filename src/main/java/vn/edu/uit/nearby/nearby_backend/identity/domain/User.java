@@ -84,6 +84,13 @@ public class User {
 	@Column(name = "anonymised_at")
 	private @Nullable Instant anonymisedAt;
 
+	@Getter(AccessLevel.NONE)
+	@Column(name = "totp_secret_enc")
+	private byte @Nullable [] totpSecretEnc;
+
+	@Column(name = "password_change_required", nullable = false)
+	private boolean passwordChangeRequired;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -114,10 +121,16 @@ public class User {
 		return user;
 	}
 
+	/**
+	 * An Admin Console account created from configuration or by a SUPER_ADMIN: it must
+	 * enrol TOTP and choose its own password at the first login (FR-AD-01, ch6, plan
+	 * D15).
+	 */
 	public static User administrator(EmailAddress email, String passwordHash, String displayName, Instant now) {
 		User admin = new User(passwordHash, displayName, UserRole.ADMIN, now);
 		admin.email = email.value();
 		admin.emailVerifiedAt = now;
+		admin.passwordChangeRequired = true;
 		return admin;
 	}
 
@@ -184,6 +197,34 @@ public class User {
 	public void changePassword(String newPasswordHash, Instant now) {
 		passwordHash = newPasswordHash;
 		passwordChangedAt = now;
+		passwordChangeRequired = false;
+		touch(now);
+	}
+
+	public boolean hasTotp() {
+		return totpSecretEnc != null;
+	}
+
+	/**
+	 * @return the encrypted TOTP seed of an admin account (FR-AD-01)
+	 */
+	public Optional<byte[]> encryptedTotpSecret() {
+		return Optional.ofNullable(totpSecretEnc).map(byte[]::clone);
+	}
+
+	public void enrolTotp(byte[] encryptedSecret, Instant now) {
+		if (!isAdmin()) {
+			throw new IllegalStateException("Only admin accounts have a second factor");
+		}
+		totpSecretEnc = encryptedSecret.clone();
+		touch(now);
+	}
+
+	/**
+	 * The next login must enrol a new authenticator (W16 "reset TOTP").
+	 */
+	public void resetTotp(Instant now) {
+		totpSecretEnc = null;
 		touch(now);
 	}
 

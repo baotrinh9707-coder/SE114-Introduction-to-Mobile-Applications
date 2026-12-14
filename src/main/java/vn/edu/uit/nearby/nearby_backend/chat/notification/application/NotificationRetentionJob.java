@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import vn.edu.uit.nearby.nearby_backend.chat.application.ChatParameters;
 import vn.edu.uit.nearby.nearby_backend.chat.notification.infrastructure.NotificationRepository;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import vn.edu.uit.nearby.nearby_backend.shared.config.SchedulerLockConfig;
 
 /**
  * Retention (SRS ch4): notifications are kept {@code notification.retention_months}
@@ -38,6 +40,8 @@ public class NotificationRetentionJob {
 
 	@Transactional
 	@Scheduled(cron = DAILY_AT_03_00, zone = VIETNAM_ZONE)
+	@SchedulerLock(name = "chat.NotificationRetentionJob.run",
+			lockAtMostFor = SchedulerLockConfig.LONG_JOB_LOCK_AT_MOST_FOR)
 	public void run() {
 		runAt(clock.instant());
 	}

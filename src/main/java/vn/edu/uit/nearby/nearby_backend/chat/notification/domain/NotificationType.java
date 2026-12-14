@@ -21,8 +21,7 @@ import vn.edu.uit.nearby.nearby_backend.chat.notification.domain.DeepLink.Screen
 /**
  * The catalogue of in-app notifications (FR-NT-01): for each type its category, the
  * screen it opens and the Vietnamese title and body, with {@code {name}} placeholders. A
- * type marked with a register row is reserved: its producer module is not built yet and
- * nothing creates it until that module adds its listener.
+ * type is grouped under the register row of the module that produces it.
  */
 public enum NotificationType {
 
@@ -52,19 +51,38 @@ public enum NotificationType {
 	HANDOVER_CONFIRMED(TRADE, TRANSACTIONS, "Đã giao hàng", "{seller} xác nhận đã giao \"{listing}\"."),
 	RECEIPT_CONFIRMED(TRADE, TRANSACTIONS, "Đã nhận hàng", "{buyer} xác nhận đã nhận \"{listing}\"."),
 	TRANSACTION_COMPLETED(TRADE, TRANSACTIONS, "Giao dịch hoàn tất", "Giao dịch \"{listing}\" đã hoàn tất."),
+	RESERVATION_CREATED(TRADE, TRANSACTIONS, "Người bán đã giữ chỗ cho bạn",
+			"{seller} đã giữ \"{listing}\" cho bạn với giá {price}."),
+	SALE_DENIED(TRADE, TRANSACTIONS, "Người mua từ chối việc đánh dấu đã bán",
+			"{buyer} từ chối việc đánh dấu \"{listing}\" đã bán. Tin đã hiển thị trở lại."),
+	APPOINTMENT_PROPOSED(TRADE, TRANSACTIONS, "Có đề xuất lịch hẹn",
+			"{partner} đề xuất gặp lúc {time} tại {place} cho \"{listing}\"."),
+	APPOINTMENT_CANCELLED(TRADE, TRANSACTIONS, "Lịch hẹn đã huỷ", "Lịch hẹn lúc {time} cho \"{listing}\" đã bị huỷ."),
+	TRANSACTION_CANCELLED(TRADE, TRANSACTIONS, "Giao dịch đã huỷ", "Giao dịch \"{listing}\" đã bị huỷ."),
+	TRANSACTION_EXPIRED(TRADE, TRANSACTIONS, "Giao dịch hết hạn",
+			"Giao dịch \"{listing}\" đã hết hạn vì chưa bên nào xác nhận. Tin đã hiển thị trở lại."),
+	NO_SHOW_REPORTED(TRADE, TRANSACTIONS, "Bạn bị báo vắng mặt",
+			"{partner} báo bạn vắng mặt ở buổi hẹn cho \"{listing}\". Bạn có thể phản đối đến {deadline}."),
 
 	// NT-W2: Payment
 	PAYMENT_SUCCEEDED(TRADE, TRANSACTIONS, "Thanh toán thành công",
 			"Khoản thanh toán {amount} cho \"{listing}\" đã được giữ hộ."),
 	PAYMENT_REFUNDED(TRADE, TRANSACTIONS, "Đã hoàn tiền", "Bạn được hoàn {amount} cho \"{listing}\"."),
 	PAYOUT_SENT(TRADE, TRANSACTIONS, "Đã chi trả", "Bạn nhận {amount} cho \"{listing}\"."),
+	// NT-W2 (payment): a released payout waits for the seller's payout account (FR-PM-07,
+	// plan DEC-PM-10)
+	PAYOUT_ACCOUNT_REQUIRED(TRADE, TRANSACTIONS, "Thêm tài khoản nhận tiền",
+			"Khoản {amount} cho \"{listing}\" đang chờ chi trả. Hãy thêm tài khoản nhận tiền."),
 
 	// NT-W3: Reputation
 	REVIEW_INVITE(TRADE, TRANSACTIONS, "Mời đánh giá", "Hãy đánh giá giao dịch \"{listing}\" với {partner}."),
 	REVIEW_PUBLISHED(TRADE, TRANSACTIONS, "Đánh giá đã được công bố", "{partner} đã đánh giá giao dịch \"{listing}\"."),
 
-	// NT-W4: Moderation (the target screen is fixed there)
+	// NT-W4: Moderation
 	REPORT_RESULT(SYSTEM, HOME, "Kết quả báo cáo", "Báo cáo của bạn đã được xử lý: {outcome}"),
+	// moderation plan R7: a WARNING changes no account status, so UserSanctioned is not
+	// sent
+	SANCTION_WARNING(SYSTEM, ACCOUNT, "Cảnh cáo từ Nearby", "Bạn nhận một cảnh cáo: {reason}"),
 	DISPUTE_UPDATE(SYSTEM, DISPUTES, "Cập nhật tranh chấp", "Tranh chấp về \"{listing}\" có cập nhật: {outcome}"),
 	APPEAL_RESULT(SYSTEM, ACCOUNT, "Kết quả kháng nghị", "Kháng nghị của bạn đã có kết quả: {outcome}");
 

@@ -26,6 +26,8 @@ val minioVersion = "8.6.0"
 val twelveMonkeysVersion = "3.15.3"
 val webpImageIoVersion = "0.11.0"
 val googleAuthVersion = "1.30.1"
+// NFR-20 / register X-W2: each scheduled job runs on one instance at a time
+val shedlockVersion = "7.12.0"
 
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -50,6 +52,8 @@ dependencies {
 	implementation("com.github.usefulness:webp-imageio:$webpImageIoVersion")
 	// Service account access token for the FCM HTTP v1 API (FR-NT-02)
 	implementation("com.google.auth:google-auth-library-oauth2-http:$googleAuthVersion")
+	implementation("net.javacrumbs.shedlock:shedlock-spring:$shedlockVersion")
+	implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:$shedlockVersion")
 	compileOnly("org.projectlombok:lombok")
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	developmentOnly("org.springframework.boot:spring-boot-docker-compose")

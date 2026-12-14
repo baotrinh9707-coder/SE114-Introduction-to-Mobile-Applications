@@ -12,7 +12,9 @@ gzip_min_length 1024;
 server_tokens off;
 
 upstream nearby-app {
-    server app:8080;
+    # ADR-12: the two api/realtime replicas; the worker gets no traffic
+    server app-1:8080;
+    server app-2:8080;
     keepalive 32;
 }
 

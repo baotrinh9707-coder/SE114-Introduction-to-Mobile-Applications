@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import vn.edu.uit.nearby.nearby_backend.identity.domain.AccountStatus;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.User;
+import vn.edu.uit.nearby.nearby_backend.identity.domain.UserRole;
 import vn.edu.uit.nearby.nearby_backend.shared.constant.ErrorCodes;
 import vn.edu.uit.nearby.nearby_backend.shared.error.ResourceNotFoundException;
 
@@ -22,6 +23,8 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 	Optional<User> findByEmail(String email);
 
 	boolean existsByEmail(String email);
+
+	List<User> findByRoleOrderByCreatedAtAsc(UserRole role);
 
 	boolean existsByEmailAndIdNot(String email, UUID excludedUserId);
 

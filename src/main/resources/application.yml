@@ -71,6 +71,10 @@ spring:
           enabled: false
       republish-outstanding-events-on-restart: true
       completion-mode: update
+    # Moments (HourHasPassed, ...) is unused; it carries its own @EnableScheduling, which would run every
+    # @Scheduled job on api-only instances too (ADR-12, app.runtime.roles).
+    moments:
+      enabled: false
 
   docker:
     compose:
@@ -105,12 +109,19 @@ management:
         http.server.requests: 100ms,300ms,1s
 
 springdoc:
+  default-produces-media-type: application/json
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
 
 app:
+  runtime:
+    # ADR-12: api, realtime, worker (comma separated). Scheduled jobs run only with worker. Default: all three.
+    roles: ${APP_RUNTIME_ROLES:api,realtime,worker}
+  scheduler-lock:
+    # NFR-20 (ShedLock, setup-local section 12): how long a finished job keeps its lock. Tests use PT0S.
+    lock-at-least-for: ${SCHEDULER_LOCK_AT_LEAST_FOR:PT20S}
   datasource:
     read:
       # Read replica for read-only transactions such as discovery (FR-DC-12). Empty = use the primary.
@@ -186,6 +197,48 @@ app:
       email: ${ADMIN_EMAIL:}
       password: ${ADMIN_PASSWORD:}
       display-name: ${ADMIN_DISPLAY_NAME:Nearby Admin}
+    # Admin Console sign-in (FR-AD-01, NFR-30; docs/setup-local.md section 11)
+    admin:
+      # AES-256 key of the TOTP seeds: base64 of 32 bytes, openssl rand -base64 32.
+      # Empty = the app starts but admin login answers 503 TOTP_UNAVAILABLE.
+      totp-aes-key: ${ADMIN_TOTP_AES_KEY:}
+      session-max-duration: ${ADMIN_SESSION_MAX_DURATION:8h}
+      idle-timeout: ${ADMIN_IDLE_TIMEOUT:30m}
+      step-token-ttl: 10m
+      totp-issuer: ${ADMIN_TOTP_ISSUER:Nearby Admin}
+
+  # Optional allowlist of /api/v1/admin/** callers (NFR-30, plan D18): comma-separated CIDRs; empty = any address.
+  admin:
+    allowed-cidrs: ${ADMIN_ALLOWED_CIDRS:}
+
+  payment:
+    # AES-256 key for payout account numbers (FR-PM-02): base64 of 32 bytes, openssl rand -base64 32.
+    # Empty = the app starts but saving a payout account answers 503 PAYOUT_ACCOUNT_UNAVAILABLE.
+    aes-key: ${PAYMENT_AES_KEY:}
+    # Providers behind the PaymentGateway port (ADR-15, tab:providers). SANDBOX is for local runs and tests only.
+    enabled-providers: ${PAYMENT_ENABLED_PROVIDERS:SANDBOX}
+    default-provider: ${PAYMENT_DEFAULT_PROVIDER:SANDBOX}
+    providers:
+      sandbox:
+        # HMAC-SHA256 key of simulated callbacks (docs/setup-local.md 10.3)
+        secret: ${PAYMENT_SANDBOX_SECRET:local-sandbox-callback-secret}
+        pay-url: ${PAYMENT_SANDBOX_PAY_URL:https://sandbox.nearby.local/pay}
+        accept-new-payments: true
+        allowed-ips: ""
+      vnpay:
+        tmn-code: ${VNPAY_TMN_CODE:}
+        hash-secret: ${VNPAY_HASH_SECRET:}
+        pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+        api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+        # Where VNPAY sends the buyer back: the app deep link. It only shows the result; the IPN decides.
+        return-url: ${VNPAY_RETURN_URL:nearby://payment-result}
+        # vnp_IpAddr of querydr and refund requests: the public address of this server
+        server-ip: ${VNPAY_SERVER_IP:127.0.0.1}
+        timeout: ${VNPAY_TIMEOUT:10s}
+        # false: no new Safe Payment goes to VNPAY, callbacks and refunds of its payments still work
+        accept-new-payments: ${VNPAY_ACCEPT_NEW_PAYMENTS:true}
+        # Comma-separated IPN source addresses; empty = any (the signature still decides)
+        allowed-ips: ${VNPAY_ALLOWED_IPS:}
 
 logging:
   level:

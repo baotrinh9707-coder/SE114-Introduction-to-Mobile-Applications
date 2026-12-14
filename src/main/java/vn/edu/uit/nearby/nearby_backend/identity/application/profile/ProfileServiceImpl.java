@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.edu.uit.nearby.nearby_backend.identity.ProfileArea;
 import vn.edu.uit.nearby.nearby_backend.identity.ProfileAreas;
+import vn.edu.uit.nearby.nearby_backend.identity.ProfileReputation;
+import vn.edu.uit.nearby.nearby_backend.identity.ReputationSummary;
 import vn.edu.uit.nearby.nearby_backend.identity.application.IdentityParameters;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.EmailAddress;
 import vn.edu.uit.nearby.nearby_backend.shared.storage.ImageUploadPolicy;
@@ -45,14 +47,18 @@ public class ProfileServiceImpl implements ProfileService {
 
 	private final List<ProfileAreas> profileAreas;
 
+	private final List<ProfileReputation> profileReputations;
+
 	public ProfileServiceImpl(UserRepository users, ImageStorage storage, IdentityParameters parameters,
-			ApplicationEventPublisher events, Clock clock, List<ProfileAreas> profileAreas) {
+			ApplicationEventPublisher events, Clock clock, List<ProfileAreas> profileAreas,
+			List<ProfileReputation> profileReputations) {
 		this.users = users;
 		this.storage = storage;
 		this.parameters = parameters;
 		this.events = events;
 		this.clock = clock;
 		this.profileAreas = List.copyOf(profileAreas);
+		this.profileReputations = List.copyOf(profileReputations);
 	}
 
 	@Override
@@ -74,7 +80,7 @@ public class ProfileServiceImpl implements ProfileService {
 	public PublicProfile getPublicProfile(UUID userId) {
 		User user = users.getRequired(userId);
 		return new PublicProfile(user.getId(), user.getDisplayName(), avatarUrlOf(user), user.hasVerifiedPhone(),
-				user.getCreatedAt(), user.isDeleted(), publicLocalityOf(user));
+				user.getCreatedAt(), user.isDeleted(), publicLocalityOf(user), reputationOf(user));
 	}
 
 	@Override
@@ -138,7 +144,7 @@ public class ProfileServiceImpl implements ProfileService {
 		return new UserProfile(user.getId(), user.phoneNumber().map(PhoneNumber::value).orElse(null),
 				user.emailAddress().map(EmailAddress::value).orElse(null), user.getDisplayName(), avatarUrlOf(user),
 				user.getRole(), user.getStatus(), areasOf(user), user.hasVerifiedPhone(), user.hasVerifiedEmail(),
-				user.getCreatedAt(), nextRenameAllowedAt(user));
+				user.getCreatedAt(), nextRenameAllowedAt(user), reputationOf(user));
 	}
 
 	private List<ProfileArea> areasOf(User user) {
@@ -150,6 +156,17 @@ public class ProfileServiceImpl implements ProfileService {
 			return null;
 		}
 		return profileAreas.stream().findFirst().flatMap(areas -> areas.publicLocalityOf(user.getId())).orElse(null);
+	}
+
+	/**
+	 * ID-W2 (FR-ID-12, FR-ID-13): score, tier and counts from the reputation module; 50 /
+	 * NEW without it.
+	 */
+	private ReputationSummary reputationOf(User user) {
+		return profileReputations.stream()
+			.findFirst()
+			.map(reputation -> reputation.reputationOf(user.getId()))
+			.orElse(ProfileReputation.BASELINE);
 	}
 
 	private @Nullable Instant nextRenameAllowedAt(User user) {

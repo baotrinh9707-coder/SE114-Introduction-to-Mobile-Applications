@@ -36,6 +36,7 @@ import vn.edu.uit.nearby.nearby_backend.listing.infrastructure.DiscoveryQueries.
 import vn.edu.uit.nearby.nearby_backend.listing.infrastructure.ListingRepository;
 import vn.edu.uit.nearby.nearby_backend.shared.error.InvalidRequestException;
 import vn.edu.uit.nearby.nearby_backend.shared.geo.GeoPoint;
+import vn.edu.uit.nearby.nearby_backend.shared.web.CursorInstant;
 import vn.edu.uit.nearby.nearby_backend.shared.web.CursorPage;
 import vn.edu.uit.nearby.nearby_backend.shared.web.CursorPage.Cursor;
 
@@ -161,7 +162,7 @@ public class DiscoveryService {
 	private ResultPage page(SearchArea area, ListingFilter filter, SortOrder sort, @Nullable String cursorToken,
 			boolean radiusAdjusted) {
 		SearchCursor after = SearchCursor.decode(cursorToken, sort).orElse(null);
-		Instant rankedAt = after == null ? clock.instant() : after.rankedAt();
+		Instant rankedAt = after == null ? CursorInstant.toStoredPrecision(clock.instant()) : after.rankedAt();
 		int pageSize = parameters.pageSize();
 		List<ListingRow> fetched = queries.search(area, filter, sort, rankedAt, after, pageSize + 1,
 				parameters.relevanceScore());

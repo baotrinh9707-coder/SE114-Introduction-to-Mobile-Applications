@@ -15,6 +15,7 @@ import vn.edu.uit.nearby.nearby_backend.listing.domain.ListingImage;
 import vn.edu.uit.nearby.nearby_backend.listing.infrastructure.ListingImageRepository;
 import vn.edu.uit.nearby.nearby_backend.shared.storage.ImageStorage;
 import vn.edu.uit.nearby.nearby_backend.shared.storage.StorageException;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 /**
  * UC-SY-15 hourly: images not attached to a listing {@code upload.orphan_ttl_hours} after
@@ -50,6 +51,7 @@ public class OrphanImageCleanupJob {
 
 	@Transactional
 	@Scheduled(cron = HOURLY, zone = VIETNAM_ZONE)
+	@SchedulerLock(name = "listing.OrphanImageCleanupJob.run")
 	public void run() {
 		runAt(clock.instant());
 	}

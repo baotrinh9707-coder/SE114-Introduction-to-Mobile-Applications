@@ -50,18 +50,36 @@ public class StoredRefreshToken {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	private StoredRefreshToken(UUID userId, UUID familyId, String tokenHash, Instant expiresAt, Instant now) {
+	@Enumerated(EnumType.STRING)
+	@Column(name = "client_type", nullable = false, updatable = false)
+	private ClientType clientType;
+
+	private StoredRefreshToken(RefreshTokenFamily family, String tokenHash, Instant expiresAt, Instant now,
+			ClientType clientType) {
 		this.id = UUID.randomUUID();
-		this.userId = userId;
-		this.familyId = familyId;
+		this.userId = family.userId();
+		this.familyId = family.familyId();
 		this.tokenHash = tokenHash;
 		this.expiresAt = expiresAt;
 		this.createdAt = now;
+		this.clientType = clientType;
 	}
 
 	public static StoredRefreshToken issue(RefreshTokenFamily family, String tokenHash, Instant expiresAt,
 			Instant now) {
-		return new StoredRefreshToken(family.userId(), family.familyId(), tokenHash, expiresAt, now);
+		return new StoredRefreshToken(family, tokenHash, expiresAt, now, ClientType.ANDROID);
+	}
+
+	/**
+	 * A token of an Admin Console session (FR-AD-01).
+	 */
+	public static StoredRefreshToken issueForAdminWeb(RefreshTokenFamily family, String tokenHash, Instant expiresAt,
+			Instant now) {
+		return new StoredRefreshToken(family, tokenHash, expiresAt, now, ClientType.ADMIN_WEB);
+	}
+
+	public boolean isAdminWeb() {
+		return clientType == ClientType.ADMIN_WEB;
 	}
 
 	public boolean isRevoked() {

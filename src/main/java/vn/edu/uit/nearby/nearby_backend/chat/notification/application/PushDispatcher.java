@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -46,6 +47,11 @@ class PushDispatcher {
 		this.meters = meters;
 	}
 
+	/*
+	 * @Async: the FCM call and the status update run on another thread, after the
+	 * committing one gave its connection back (see BadgeService.onBadgesChanged).
+	 */
+	@Async
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
 	void onPushRequested(PushRequested requested) {
 		try {

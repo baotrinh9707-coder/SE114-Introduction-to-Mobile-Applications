@@ -85,6 +85,7 @@ public class AuthController {
 
 	@Operation(summary = "Log in with the phone number or a verified email (FR-ID-03)")
 	@PostMapping("/login")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400",
 			description = "INVALID_PHONE: the identifier is neither an email nor a Vietnamese mobile number")
 	@ApiResponse(responseCode = "401",
@@ -100,6 +101,7 @@ public class AuthController {
 
 	@Operation(summary = "Exchange a refresh token for a new token pair; the old refresh token is revoked (FR-ID-04)")
 	@PostMapping("/refresh")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "401",
 			description = "INVALID_REFRESH_TOKEN | REFRESH_TOKEN_REUSED (the whole session is revoked)")
 	@ApiResponse(responseCode = "403", description = "ACCOUNT_SUSPENDED | ACCOUNT_BANNED")
@@ -127,6 +129,7 @@ public class AuthController {
 
 	@Operation(summary = "Exchange the SMS reset code for a single-use reset token (FR-ID-07)")
 	@PostMapping("/password/verify-otp")
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "422",
 			description = "OTP_INVALID (remainingAttempts) | OTP_EXPIRED | OTP_ATTEMPTS_EXCEEDED")
 	public PasswordResetTokenResponse verifyResetCode(@Valid @RequestBody VerifyResetCodeRequest request) {

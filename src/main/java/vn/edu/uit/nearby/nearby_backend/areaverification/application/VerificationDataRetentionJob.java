@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.edu.uit.nearby.nearby_backend.areaverification.infrastructure.AreaVerificationAttemptRepository;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import vn.edu.uit.nearby.nearby_backend.shared.config.SchedulerLockConfig;
 
 /**
  * UC-SY-11, daily at 02:00 (FR-AR-10, NFR-15): clears precise fixes older than
@@ -33,6 +35,8 @@ public class VerificationDataRetentionJob {
 
 	@Transactional
 	@Scheduled(cron = AreaJobSchedules.DAILY_AT_02_00, zone = AreaJobSchedules.VIETNAM_ZONE)
+	@SchedulerLock(name = "areaverification.VerificationDataRetentionJob.run",
+			lockAtMostFor = SchedulerLockConfig.LONG_JOB_LOCK_AT_MOST_FOR)
 	public void run() {
 		runAt(clock.instant());
 	}

@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import vn.edu.uit.nearby.nearby_backend.chat.ReportableMessages;
-import vn.edu.uit.nearby.nearby_backend.chat.ReportableMessages.MessageReportContext;
-import vn.edu.uit.nearby.nearby_backend.chat.ReportableMessages.ReportedMessage;
+import vn.edu.uit.nearby.nearby_backend.moderation.ReportedMessages;
+import vn.edu.uit.nearby.nearby_backend.moderation.ReportedMessages.MessageReportContext;
+import vn.edu.uit.nearby.nearby_backend.moderation.ReportedMessages.ReportedMessage;
 import vn.edu.uit.nearby.nearby_backend.chat.application.SystemMessagePoster.SystemMessage;
 import vn.edu.uit.nearby.nearby_backend.chat.domain.ChatImage;
 import vn.edu.uit.nearby.nearby_backend.chat.domain.Conversation;
@@ -40,7 +40,7 @@ class ChatModuleApiIntegrationTests {
 	private static final Instant T0 = Instant.parse("2026-11-23T10:00:00Z");
 
 	@Autowired
-	ReportableMessages reportable;
+	ReportedMessages reportable;
 
 	@Autowired
 	SystemMessagePoster poster;
@@ -115,7 +115,7 @@ class ChatModuleApiIntegrationTests {
 			BusinessException error = catchThrowableOfType(BusinessException.class,
 					() -> reportable.contextOf(own, buyer));
 
-			assertThat(error.getCode()).isEqualTo(ErrorCodes.SELF_ACTION_NOT_ALLOWED);
+			assertThat(error.getCode()).isEqualTo(ErrorCodes.SELF_REPORT_NOT_ALLOWED);
 		}
 
 		@Test

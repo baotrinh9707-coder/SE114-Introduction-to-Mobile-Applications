@@ -63,6 +63,7 @@ public class RedisOneTimeTokenStore implements OneTimeTokenStore {
 		String prefix = switch (purpose) {
 			case EMAIL_VERIFICATION -> RedisKeyPrefixes.EMAIL_VERIFICATION_TOKEN;
 			case PASSWORD_RESET -> RedisKeyPrefixes.PASSWORD_RESET_TOKEN;
+			case ADMIN_TOTP_ENROLLMENT, ADMIN_PASSWORD_CHANGE -> RedisKeyPrefixes.ADMIN_STEP_TOKEN + purpose + ":";
 		};
 		return prefix + TokenService.sha256Hex(token);
 	}

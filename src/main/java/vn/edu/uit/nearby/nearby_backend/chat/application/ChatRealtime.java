@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -48,6 +49,13 @@ class ChatRealtime {
 		this.badges = badges;
 	}
 
+	/*
+	 * @Async: Spring Modulith records this listener's publication in a new database
+	 * transaction. Run in the committing thread, that needs a second connection while the
+	 * first is still held, and ten such threads deadlock a pool of ten. On another thread
+	 * the committing one gives its connection back first.
+	 */
+	@Async
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	void onMessageStored(MessageStored stored) {
 		Conversation conversation = stored.conversation();
@@ -65,6 +73,7 @@ class ChatRealtime {
 		badges.pushTo(conversation.sellerId());
 	}
 
+	@Async
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	void onReadRecorded(ReadRecorded read) {
 		sendTo(read.conversation().counterpartOf(read.readerId()), WebSocketDestinations.QUEUE_READ_RECEIPTS,

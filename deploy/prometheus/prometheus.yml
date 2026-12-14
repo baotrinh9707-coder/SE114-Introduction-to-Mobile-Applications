@@ -9,7 +9,7 @@ scrape_configs:
   - job_name: nearby-backend
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["app:8080"]
+      - targets: ["app-1:8080", "app-2:8080", "worker:8080"]
 
   - job_name: prometheus
     static_configs:

@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,7 +32,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import vn.edu.uit.nearby.nearby_backend.identity.AccountDeletionCancelled;
 import vn.edu.uit.nearby.nearby_backend.identity.DeviceSignedOut;
 import vn.edu.uit.nearby.nearby_backend.identity.SanctionLifted;
-import vn.edu.uit.nearby.nearby_backend.identity.application.admin.AuditLogService;
+import vn.edu.uit.nearby.nearby_backend.identity.application.admin.AdminAuditService;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.AccountStatus;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.EmailAddress;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.PhoneNumber;
@@ -83,10 +84,13 @@ class AuthServiceImplTests {
 	PasswordEncoder passwordEncoder;
 
 	@Mock
-	AuditLogService auditLog;
+	AdminAuditService auditLog;
 
 	@Mock
 	ApplicationEventPublisher events;
+
+	@Mock
+	TokenService tokens;
 
 	private AuthServiceImpl authService;
 
@@ -95,7 +99,7 @@ class AuthServiceImplTests {
 		when(passwordEncoder.encode(anyString())).thenReturn(DUMMY_HASH);
 		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 		authService = new AuthServiceImpl(users, refreshTokens, sessions, loginAttempts, passwordEncoder,
-				new AccountAccessPolicy(auditLog, events, clock), events, clock);
+				new AccountAccessPolicy(auditLog, List.of(), tokens, events, clock), events, clock);
 	}
 
 	@Test

@@ -47,6 +47,8 @@ public class IdentityParameters {
 
 	private static final String DISPLAY_NAME_CHANGE_DAYS = "profile.display_name_change_days";
 
+	private static final String AUDIT_RETENTION_MONTHS = "audit.retention_months";
+
 	private final AppParameters parameters;
 
 	public IdentityParameters(AppParameters parameters) {
@@ -109,6 +111,13 @@ public class IdentityParameters {
 
 	public Duration displayNameChangeInterval() {
 		return Duration.ofDays(parameters.getInt(DISPLAY_NAME_CHANGE_DAYS));
+	}
+
+	/**
+	 * How long admin audit rows are kept (FR-AD-03).
+	 */
+	public int auditRetentionMonths() {
+		return parameters.getInt(AUDIT_RETENTION_MONTHS);
 	}
 
 }

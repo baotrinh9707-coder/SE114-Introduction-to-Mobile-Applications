@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.uit.nearby.nearby_backend.areaverification.AreaExpiring;
 import vn.edu.uit.nearby.nearby_backend.areaverification.domain.UserArea;
 import vn.edu.uit.nearby.nearby_backend.areaverification.infrastructure.UserAreaRepository;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import vn.edu.uit.nearby.nearby_backend.shared.config.SchedulerLockConfig;
 
 /**
  * UC-SY-05, daily at 09:00: a VERIFIED area with at most
@@ -40,6 +42,8 @@ public class AreaRenewalReminderJob {
 
 	@Transactional
 	@Scheduled(cron = AreaJobSchedules.DAILY_AT_09_00, zone = AreaJobSchedules.VIETNAM_ZONE)
+	@SchedulerLock(name = "areaverification.AreaRenewalReminderJob.run",
+			lockAtMostFor = SchedulerLockConfig.LONG_JOB_LOCK_AT_MOST_FOR)
 	public void run() {
 		runAt(clock.instant());
 	}

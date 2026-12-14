@@ -15,6 +15,7 @@ import vn.edu.uit.nearby.nearby_backend.identity.SanctionLifted;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.AccountStatus;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.User;
 import vn.edu.uit.nearby.nearby_backend.identity.infrastructure.UserRepository;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
 /**
  * Makes suspended accounts ACTIVE again once the suspension is over (FR-ID-19). Logging
@@ -40,6 +41,7 @@ public class SuspensionExpiryJob {
 
 	@Transactional
 	@Scheduled(cron = EVERY_FIVE_MINUTES, zone = "UTC")
+	@SchedulerLock(name = "identity.SuspensionExpiryJob.liftExpiredSuspensions")
 	public void liftExpiredSuspensions() {
 		Instant now = clock.instant();
 		List<User> expired = users.findByStatusAndSuspendedUntilLessThanEqual(AccountStatus.SUSPENDED, now);

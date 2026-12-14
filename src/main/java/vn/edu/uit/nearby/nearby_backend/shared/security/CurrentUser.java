@@ -36,6 +36,19 @@ public final class CurrentUser {
 		return Optional.empty();
 	}
 
+	/**
+	 * @return the sanction an appeal token is limited to (moderation plan D4); empty for
+	 * a normal session
+	 */
+	public static Optional<UUID> appealSanctionId() {
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication instanceof JwtAuthenticationToken jwt) {
+			return Optional.ofNullable(jwt.getToken().getClaimAsString(SecurityConstants.APPEAL_SANCTION_CLAIM))
+				.map(UUID::fromString);
+		}
+		return Optional.empty();
+	}
+
 	public static UUID requireId() {
 		return id().orElseThrow(() -> new AuthenticationCredentialsNotFoundException("No authenticated user"));
 	}

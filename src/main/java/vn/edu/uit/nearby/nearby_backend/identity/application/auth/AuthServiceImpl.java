@@ -80,6 +80,7 @@ public class AuthServiceImpl implements AuthService {
 	@Transactional(noRollbackFor = AuthenticationFailedException.class)
 	public TokenPair refresh(String refreshToken) {
 		StoredRefreshToken stored = refreshTokens.findByTokenHash(TokenService.sha256Hex(refreshToken))
+			.filter(token -> !token.isAdminWeb())
 			.orElseThrow(AuthServiceImpl::invalidRefreshToken);
 		Instant now = clock.instant();
 		if (stored.isExpiredAt(now)) {

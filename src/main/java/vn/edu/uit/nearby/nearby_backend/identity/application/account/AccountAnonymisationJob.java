@@ -19,6 +19,8 @@ import vn.edu.uit.nearby.nearby_backend.identity.application.profile.AvatarDisca
 import vn.edu.uit.nearby.nearby_backend.identity.domain.AccountStatus;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.User;
 import vn.edu.uit.nearby.nearby_backend.identity.infrastructure.UserRepository;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import vn.edu.uit.nearby.nearby_backend.shared.config.SchedulerLockConfig;
 
 /**
  * Anonymises accounts whose deletion grace period is over (FR-ID-16, UC-SY-12).
@@ -50,6 +52,8 @@ public class AccountAnonymisationJob {
 
 	@Transactional
 	@Scheduled(cron = DAILY_AT_04_00, zone = "UTC")
+	@SchedulerLock(name = "identity.AccountAnonymisationJob.anonymiseDueAccounts",
+			lockAtMostFor = SchedulerLockConfig.LONG_JOB_LOCK_AT_MOST_FOR)
 	public void anonymiseDueAccounts() {
 		Instant now = clock.instant();
 		List<User> due = users.findByStatusAndDeletionRequestedAtLessThanEqual(AccountStatus.PENDING_DELETION,

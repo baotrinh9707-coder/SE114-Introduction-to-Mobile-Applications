@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
@@ -56,6 +57,13 @@ public class BadgeService {
 		return new BadgeCounts(conversations.unreadTotalOf(userId), notifications.unreadCountOf(userId));
 	}
 
+	/*
+	 * @Async: Spring Modulith records this listener's publication in a new database
+	 * transaction. Run in the committing thread, that needs a second connection while the
+	 * first is still held, and ten such threads deadlock a pool of ten. On another thread
+	 * the committing one gives its connection back first.
+	 */
+	@Async
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
 	void onBadgesChanged(BadgesChanged changed) {
 		pushTo(changed.userId());

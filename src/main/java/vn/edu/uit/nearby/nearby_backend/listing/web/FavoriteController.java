@@ -48,6 +48,7 @@ public class FavoriteController {
 
 	@Operation(summary = "The caller's saved listings, newest first (UC-LS-09, A15)")
 	@GetMapping(ApiPaths.CURRENT_USER_FAVORITES)
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
 	@ApiResponse(responseCode = "400", description = "INVALID_CURSOR")
 	public CursorPage<FavoriteResponse> savedListings(@RequestParam(required = false) @Nullable String cursor,
 			@RequestParam(required = false) @Nullable Integer limit) {

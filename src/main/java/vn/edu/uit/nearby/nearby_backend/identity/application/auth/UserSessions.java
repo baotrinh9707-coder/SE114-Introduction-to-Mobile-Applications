@@ -10,14 +10,16 @@ import vn.edu.uit.nearby.nearby_backend.identity.domain.StoredRefreshToken;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.StoredRefreshToken.RefreshTokenFamily;
 import vn.edu.uit.nearby.nearby_backend.identity.domain.User;
 import vn.edu.uit.nearby.nearby_backend.identity.infrastructure.RefreshTokenRepository;
+import vn.edu.uit.nearby.nearby_backend.shared.constant.Roles;
 import vn.edu.uit.nearby.nearby_backend.shared.security.TokenService;
 import vn.edu.uit.nearby.nearby_backend.shared.security.TokenService.AccessToken;
 import vn.edu.uit.nearby.nearby_backend.shared.security.TokenService.RefreshToken;
 
 /**
- * Issues token pairs and keeps their refresh tokens; the single place that writes
- * {@code refresh_tokens}. A session is one refresh token family, and its id travels in
- * the access token so the current session can be told apart from the others.
+ * Issues token pairs of the Android app and keeps their refresh tokens. A session is one
+ * refresh token family, and its id travels in the access token so the current session can
+ * be told apart from the others. These tokens never carry admin rights, also for an admin
+ * account (plan D16): the Admin Console signs in through {@code AdminSessions}.
  */
 @Component
 public class UserSessions {
@@ -51,7 +53,7 @@ public class UserSessions {
 	}
 
 	private TokenPair issue(User user, RefreshTokenFamily family) {
-		AccessToken accessToken = tokenService.issueAccessToken(user.getId(), user.getRole().name(), family.familyId());
+		AccessToken accessToken = tokenService.issueAccessToken(user.getId(), Roles.USER, family.familyId());
 		RefreshToken refreshToken = tokenService.issueRefreshToken();
 		refreshTokens
 			.save(StoredRefreshToken.issue(family, refreshToken.hash(), refreshToken.expiresAt(), clock.instant()));
