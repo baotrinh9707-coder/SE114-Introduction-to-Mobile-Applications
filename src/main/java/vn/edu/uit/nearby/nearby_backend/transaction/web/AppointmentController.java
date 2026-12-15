@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,6 +25,7 @@ import vn.edu.uit.nearby.nearby_backend.shared.security.CurrentUser;
 import vn.edu.uit.nearby.nearby_backend.shared.web.idempotency.Idempotent;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentService;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentService.CheckInNonce;
+import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentService.CheckInProgress;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.AppointmentService.CheckInReceipt;
 import vn.edu.uit.nearby.nearby_backend.transaction.application.TransactionQueries.AppointmentView;
 
@@ -148,6 +150,17 @@ public class AppointmentController {
 		TradeRequests.Point point = request.point();
 		return appointments.checkIn(CurrentUser.requireId(), appointmentId, request.nonce(),
 				new GeoPoint(point.latitude(), point.longitude()), request.accuracyMeters(), request.fixTime());
+	}
+
+	@Operation(operationId = "getAppointmentCheckInStatus",
+			summary = "Check whether both parties checked in near the meeting point (W10-A)")
+	@GetMapping("/{appointmentId}/check-ins/status")
+	@ApiResponse(responseCode = "200", description = "Check-in status without GPS coordinates or distances",
+			useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "404", description = NOT_FOUND)
+	@ApiResponse(responseCode = "409", description = "INVALID_APPOINTMENT_STATE | TRANSACTION_NOT_ACCEPTED")
+	public CheckInProgress checkInStatus(@PathVariable UUID appointmentId) {
+		return appointments.checkInProgress(CurrentUser.requireId(), appointmentId);
 	}
 
 }

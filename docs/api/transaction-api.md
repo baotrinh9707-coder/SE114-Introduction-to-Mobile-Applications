@@ -155,7 +155,20 @@ The server opens check-in 30 minutes before `meetAt` and closes it at the no-sho
 
 Flyway V24 stores at most one accepted fix per participant and appointment. The row contains IDs, the exact point, accuracy, fix time and server receipt time. Backend processing can use these fields. App responses expose the receipt to the submitting participant and omit precise GPS fixes. A scheduled job clears expired nonces and deletes fixes at the `location.retention_days` cutoff (90 days by default). Account deletion removes that account's check-in rows and nonces.
 
-The receipt confirms a fresh location submission. GPS proximity between both participants and the meeting point belongs to W10-A. W09 keeps the transaction and appointment states unchanged.
+The receipt confirms a fresh location submission. To see the latest combined result, use the status endpoint below.
+
+## Check-in near the meeting point (W10-A)
+
+Either trading party can call `GET /appointments/{id}/check-ins/status` with their access token. The appointment must be confirmed and the transaction must be accepted and free of holds. The response is `200 {appointmentId, status}`.
+
+| Status | Meaning |
+| --- | --- |
+| `WAITING` | The latest accepted fixes do not yet provide two check-ins within the meeting window. Both the capture time and server receipt time must be in that window. |
+| `OUTSIDE_RANGE` | Both parties checked in during the window, but at least one of the three required distances is greater than 100 m. A newer check-in can update this result. |
+| `BOTH_NEAR_MEETING` | Each party's latest accepted fix is within 100 m of the scheduled point, and the two fixes are within 100 m of one another. Display “Đã check-in gần điểm hẹn”. |
+| `NO_MEETING_POINT` | The appointment has a place name only, so proximity cannot be checked. |
+
+The window uses the same inclusive opening and exclusive closing times as W09. The app can refresh this status after check-in or when it returns to the appointment. The API returns the same result to both parties, without coordinates or distances. It returns `404 APPOINTMENT_NOT_FOUND` to other users and `409` when the appointment or transaction state prevents checking the result. A successful proximity check records attendance near the point only. Completing a trade is a separate action.
 
 ## Domain events and module public API
 

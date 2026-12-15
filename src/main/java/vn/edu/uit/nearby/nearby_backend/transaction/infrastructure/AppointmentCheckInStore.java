@@ -3,6 +3,7 @@ package vn.edu.uit.nearby.nearby_backend.transaction.infrastructure;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -65,6 +66,37 @@ public class AppointmentCheckInStore {
 			.param("fixAt", utc(fixAt))
 			.param("now", utc(now))
 			.update() == 1;
+	}
+
+	/**
+	 * V24 stores one latest accepted fix per person and meeting. Compare the three
+	 * distances in PostGIS so only the result leaves this query.
+	 */
+	public Optional<Boolean> areBothNearMeeting(UUID appointmentId, UUID firstUser, UUID secondUser, Instant opensAt,
+			Instant closesAt, int radiusMeters) {
+		return jdbc.sql("""
+				SELECT ST_DWithin(first_fix.location, meeting.place_location, :radius)
+				   AND ST_DWithin(second_fix.location, meeting.place_location, :radius)
+				   AND ST_DWithin(first_fix.location, second_fix.location, :radius)
+				FROM appointments meeting
+				JOIN appointment_check_ins first_fix
+				  ON first_fix.appointment_id = meeting.id AND first_fix.user_id = :firstUser
+				JOIN appointment_check_ins second_fix
+				  ON second_fix.appointment_id = meeting.id AND second_fix.user_id = :secondUser
+				WHERE meeting.id = :appointment
+				  AND first_fix.fix_at >= :opensAt AND first_fix.fix_at < :closesAt
+				  AND second_fix.fix_at >= :opensAt AND second_fix.fix_at < :closesAt
+				  AND first_fix.recorded_at >= :opensAt AND first_fix.recorded_at < :closesAt
+				  AND second_fix.recorded_at >= :opensAt AND second_fix.recorded_at < :closesAt
+				""")
+			.param("appointment", appointmentId)
+			.param("firstUser", firstUser)
+			.param("secondUser", secondUser)
+			.param("opensAt", utc(opensAt))
+			.param("closesAt", utc(closesAt))
+			.param("radius", radiusMeters)
+			.query(Boolean.class)
+			.optional();
 	}
 
 	public void deleteExpired(Instant now, Instant fixCutoff) {

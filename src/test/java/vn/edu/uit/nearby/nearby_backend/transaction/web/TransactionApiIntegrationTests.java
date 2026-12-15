@@ -380,7 +380,7 @@ class TransactionApiIntegrationTests extends TradeTestSupport {
 	}
 
 	@Nested
-	@DisplayName("W09 GPS check-in")
+	@DisplayName("GPS check-in and meeting proximity")
 	class CheckIn {
 
 		@Autowired
@@ -413,9 +413,12 @@ class TransactionApiIntegrationTests extends TradeTestSupport {
 			transactionId = created.at("/summary/id").asString();
 			send(partner, post(BASE + "/{id}/accept", transactionId), Map.of("version", 0), null)
 				.andExpect(status().isOk());
-			JsonNode meeting = read(send(attendee, post(BASE + "/{id}/appointments", transactionId),
-					Map.of("meetAt", Instant.now().plusSeconds(600).toString(), "placeName", "Library"), null)
-				.andExpect(status().isCreated()));
+			JsonNode meeting = read(
+					send(attendee, post(BASE + "/{id}/appointments", transactionId),
+							Map.of("meetAt", Instant.now().plusSeconds(600).toString(), "placeName", "Library", "point",
+									Map.of("latitude", 10.77, "longitude", 106.7)),
+							null)
+						.andExpect(status().isCreated()));
 			appointmentId = meeting.at("/id").asString();
 			send(partner, post("/api/v1/appointments/{id}/confirm", appointmentId), Map.of(), null)
 				.andExpect(status().isOk());
@@ -501,14 +504,99 @@ class TransactionApiIntegrationTests extends TradeTestSupport {
 			assertThat(fixCount()).isZero();
 		}
 
+		@Test
+		void displaysOnlySharedStatusToThePartiesAndUsesTheNewestFixes() throws Exception {
+			progress(attendee).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WAITING"));
+			checkInAt(attendee, 10.7706);
+			progress(partner).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WAITING"));
+
+			// Each fix is within 100 m of the pin. The two fixes are more than 100 m
+			// apart.
+			checkInAt(partner, 10.7694);
+			progress(partner).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OUTSIDE_RANGE"));
+			checkInAt(partner, 10.7705);
+			JsonNode result = read(progress(attendee).andExpect(status().isOk())
+				.andExpect(jsonPath("$.appointmentId").value(appointmentId))
+				.andExpect(jsonPath("$.status").value("BOTH_NEAR_MEETING")));
+			assertThat(result.size()).isEqualTo(2);
+			progress(partner).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("BOTH_NEAR_MEETING"));
+			progress(UUID.randomUUID()).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("APPOINTMENT_NOT_FOUND"));
+			assertThat(fixCount()).isEqualTo(2);
+			mvc.perform(as(attendee, get(BASE + "/{id}", transactionId)))
+				.andExpect(jsonPath("$.summary.status").value("ACCEPTED"))
+				.andExpect(jsonPath("$.appointments[0].status").value("CONFIRMED"));
+		}
+
+		@Test
+		void rejectsTwoNearbyFixesAwayFromThePinAndIgnoresFixesOutsideTheWindow() throws Exception {
+			checkInAt(attendee, 10.772);
+			checkInAt(partner, 10.772);
+			progress(attendee).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OUTSIDE_RANGE"));
+
+			checkInAt(attendee, 10.77);
+			checkInAt(partner, 10.77);
+			jdbc.sql("""
+					UPDATE appointment_check_ins fix
+					SET fix_at = meeting.meet_at - interval '30 minutes',
+					    recorded_at = meeting.meet_at - interval '30 minutes'
+					FROM appointments meeting
+					WHERE fix.appointment_id = meeting.id AND meeting.id = :id AND fix.user_id = :user
+					""").param("id", UUID.fromString(appointmentId)).param("user", attendee).update();
+			progress(attendee).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("BOTH_NEAR_MEETING"));
+			jdbc.sql("""
+					UPDATE appointment_check_ins fix
+					SET recorded_at = meeting.meet_at + interval '30 minutes'
+					FROM appointments meeting
+					WHERE fix.appointment_id = meeting.id AND meeting.id = :id AND fix.user_id = :user
+					""").param("id", UUID.fromString(appointmentId)).param("user", attendee).update();
+			progress(attendee).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WAITING"));
+		}
+
+		@Test
+		void requiresAConfirmedMeetingWithACoordinateForProximity() throws Exception {
+			String replacement = read(send(attendee, post("/api/v1/appointments/{id}/reschedule", appointmentId),
+					Map.of("meetAt", Instant.now().plusSeconds(600).toString(), "placeName", "Library"), null)
+				.andExpect(status().isCreated())).at("/id").asString();
+			progress(attendee).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("INVALID_APPOINTMENT_STATE"));
+
+			appointmentId = replacement;
+			progress(partner).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("INVALID_APPOINTMENT_STATE"));
+			send(partner, post("/api/v1/appointments/{id}/confirm", appointmentId), Map.of(), null)
+				.andExpect(status().isOk());
+			checkInAt(attendee, 10.77);
+			checkInAt(partner, 10.77);
+			progress(attendee).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NO_MEETING_POINT"));
+		}
+
+		private ResultActions progress(UUID user) throws Exception {
+			return mvc.perform(as(user, get("/api/v1/appointments/{id}/check-ins/status", appointmentId)));
+		}
+
+		private void checkInAt(UUID user, double latitude) throws Exception {
+			send(user, post("/api/v1/appointments/{id}/check-ins", appointmentId),
+					fix(issueNonce(user), Instant.now(), latitude), null)
+				.andExpect(status().isOk());
+		}
+
 		private String issueNonce() throws Exception {
-			return read(send(attendee, post("/api/v1/appointments/{id}/check-ins/nonce", appointmentId), Map.of(), null)
+			return issueNonce(attendee);
+		}
+
+		private String issueNonce(UUID user) throws Exception {
+			return read(send(user, post("/api/v1/appointments/{id}/check-ins/nonce", appointmentId), Map.of(), null)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.expiresAt").exists())).at("/nonce").asString();
 		}
 
 		private Map<String, Object> fix(String nonce, Instant capturedAt) {
-			return Map.of("nonce", nonce, "point", Map.of("latitude", 10.77, "longitude", 106.7), "accuracyMeters",
+			return fix(nonce, capturedAt, 10.77);
+		}
+
+		private Map<String, Object> fix(String nonce, Instant capturedAt, double latitude) {
+			return Map.of("nonce", nonce, "point", Map.of("latitude", latitude, "longitude", 106.7), "accuracyMeters",
 					12.0, "fixTime", capturedAt.toString());
 		}
 

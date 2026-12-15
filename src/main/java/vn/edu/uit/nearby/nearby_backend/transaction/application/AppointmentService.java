@@ -42,6 +42,8 @@ public class AppointmentService {
 
 	private static final Duration MAX_CLOCK_SKEW = Duration.ofSeconds(5);
 
+	private static final int CHECK_IN_RADIUS_METERS = 100;
+
 	private final AppointmentRepository appointments;
 
 	private final TransactionTransitions transitions;
@@ -151,7 +153,7 @@ public class AppointmentService {
 	public CheckInNonce issueCheckInNonce(UUID userId, UUID appointmentId) {
 		Locked locked = lock(userId, appointmentId);
 		Instant now = transitions.now();
-		Instant closesAt = requireCheckIn(locked, userId, now);
+		Instant closesAt = requireCheckIn(locked, userId, now).closesAt();
 		Instant expiresAt = now.plus(NONCE_TTL);
 		if (expiresAt.isAfter(closesAt)) {
 			expiresAt = closesAt;
@@ -165,12 +167,11 @@ public class AppointmentService {
 			Instant fixTime) {
 		Locked locked = lock(userId, appointmentId);
 		Instant now = transitions.now();
-		Instant closesAt = requireCheckIn(locked, userId, now);
+		CheckInWindow window = requireCheckIn(locked, userId, now);
 		if (!checkIns.consumeNonce(appointmentId, userId, nonce, now)) {
 			throw new ConflictException(ErrorCodes.CHECK_IN_NONCE_INVALID, "Request a fresh check-in nonce.");
 		}
-		Instant opensAt = locked.appointment().getMeetAt().minus(CHECK_IN_LEAD);
-		if (fixTime.isBefore(opensAt) || !fixTime.isBefore(closesAt) || fixTime.isBefore(now.minus(MAX_FIX_AGE))
+		if (!window.contains(fixTime) || fixTime.isBefore(now.minus(MAX_FIX_AGE))
 				|| fixTime.isAfter(now.plus(MAX_CLOCK_SKEW))) {
 			throw staleFix();
 		}
@@ -180,21 +181,44 @@ public class AppointmentService {
 		return new CheckInReceipt(appointmentId, now);
 	}
 
-	private Instant requireCheckIn(Locked locked, UUID userId, Instant now) {
-		requireAccepted(locked.transaction());
+	public CheckInProgress checkInProgress(UUID userId, UUID appointmentId) {
+		Locked locked = lock(userId, appointmentId);
+		requireConfirmedMeeting(locked);
 		Appointment meeting = locked.appointment();
-		if (meeting.getStatus() != AppointmentStatus.CONFIRMED || locked.transaction().isOnHold()) {
+		if (meeting.placePoint() == null) {
+			return new CheckInProgress(appointmentId, CheckInStatus.NO_MEETING_POINT);
+		}
+		CheckInWindow window = checkInWindow(meeting);
+		CheckInStatus status = checkIns
+			.areBothNearMeeting(appointmentId, userId, locked.transaction().counterpartOf(userId), window.opensAt(),
+					window.closesAt(), CHECK_IN_RADIUS_METERS)
+			.map(near -> near ? CheckInStatus.BOTH_NEAR_MEETING : CheckInStatus.OUTSIDE_RANGE)
+			.orElse(CheckInStatus.WAITING);
+		return new CheckInProgress(appointmentId, status);
+	}
+
+	private CheckInWindow requireCheckIn(Locked locked, UUID userId, Instant now) {
+		requireConfirmedMeeting(locked);
+		CheckInWindow window = checkInWindow(locked.appointment());
+		if (!window.contains(now)) {
+			throw new ConflictException(ErrorCodes.CHECK_IN_WINDOW_CLOSED, "Check-in is outside the meeting window.",
+					Map.of("opensAt", window.opensAt(), "closesAt", window.closesAt()));
+		}
+		locationConsents.requireConsent(userId);
+		return window;
+	}
+
+	private static void requireConfirmedMeeting(Locked locked) {
+		requireAccepted(locked.transaction());
+		if (locked.appointment().getStatus() != AppointmentStatus.CONFIRMED || locked.transaction().isOnHold()) {
 			throw new ConflictException(ErrorCodes.INVALID_APPOINTMENT_STATE,
 					"Check-in requires a confirmed meeting and a transaction that is not on hold.");
 		}
-		Instant opensAt = meeting.getMeetAt().minus(CHECK_IN_LEAD);
-		Instant closesAt = meeting.getMeetAt().plus(transitions.timings().noShowGrace());
-		if (now.isBefore(opensAt) || !now.isBefore(closesAt)) {
-			throw new ConflictException(ErrorCodes.CHECK_IN_WINDOW_CLOSED, "Check-in is outside the meeting window.",
-					Map.of("opensAt", opensAt, "closesAt", closesAt));
-		}
-		locationConsents.requireConsent(userId);
-		return closesAt;
+	}
+
+	private CheckInWindow checkInWindow(Appointment meeting) {
+		Instant meetAt = meeting.getMeetAt();
+		return new CheckInWindow(meetAt.minus(CHECK_IN_LEAD), meetAt.plus(transitions.timings().noShowGrace()));
 	}
 
 	private static UnprocessableRequestException staleFix() {
@@ -231,11 +255,29 @@ public class AppointmentService {
 
 	}
 
+	private record CheckInWindow(Instant opensAt, Instant closesAt) {
+
+		boolean contains(Instant time) {
+			return !time.isBefore(opensAt) && time.isBefore(closesAt);
+		}
+
+	}
+
 	public record CheckInNonce(UUID nonce, Instant expiresAt) {
 
 	}
 
 	public record CheckInReceipt(UUID appointmentId, Instant recordedAt) {
+
+	}
+
+	public record CheckInProgress(UUID appointmentId, CheckInStatus status) {
+
+	}
+
+	public enum CheckInStatus {
+
+		WAITING, OUTSIDE_RANGE, BOTH_NEAR_MEETING, NO_MEETING_POINT
 
 	}
 

@@ -3798,6 +3798,46 @@ paths:
                 $ref: "#/components/schemas/Problem"
       security:
       - bearerAuth: []
+  /api/v1/appointments/{appointmentId}/check-ins/status:
+    get:
+      tags:
+      - Appointments
+      summary: Check whether both parties checked in near the meeting point (W10-A)
+      operationId: getAppointmentCheckInStatus
+      parameters:
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Check-in status without GPS coordinates or distances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckInProgress"
+        "401":
+          description: UNAUTHENTICATED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: APPOINTMENT_NOT_FOUND
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: INVALID_APPOINTMENT_STATE | TRANSACTION_NOT_ACCEPTED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+      security:
+      - bearerAuth: []
   /api/v1/appointments/{appointmentId}/reschedule:
     post:
       tags:
@@ -8432,6 +8472,16 @@ components:
         recordedAt:
           type: string
           format: date-time
+    CheckInProgress:
+      type: object
+      required: [appointmentId, status]
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [WAITING, OUTSIDE_RANGE, BOTH_NEAR_MEETING, NO_MEETING_POINT]
     AppointmentView:
       type: object
       properties:
