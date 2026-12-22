@@ -21,9 +21,11 @@ services:
   rabbitmq:
     # STOMP broker relay for chat across application replicas (ADR-13).
     image: 'rabbitmq:4-management-alpine'
-    # The STOMP plugin is not enabled in the stock image.
+    # The STOMP plugin is not enabled in the stock image. The list is written directly:
+    # `rabbitmq-plugins enable --offline` runs as root and can leave an Erlang cookie the
+    # server (user rabbitmq) cannot read, so a fresh container failed to start.
     command: >
-      sh -c "rabbitmq-plugins enable --offline rabbitmq_stomp &&
+      sh -c "echo '[rabbitmq_management,rabbitmq_prometheus,rabbitmq_stomp].' > /etc/rabbitmq/enabled_plugins &&
       exec docker-entrypoint.sh rabbitmq-server"
     labels:
       org.springframework.boot.ignore: true

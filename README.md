@@ -25,6 +25,7 @@ Spring Boot starts PostGIS (host port `5433`), Redis, RabbitMQ, and MinIO throug
 - [Swagger UI](http://localhost:8080/swagger-ui.html) · [Health check](http://localhost:8080/actuator/health)
 - [Android emulator and device configuration](docs/setup-local.md#6-calling-the-api-from-the-android-app)
 - [Load the optional W03-C demo seed](docs/setup-local.md#load-sample-listings-for-database-tests)
+- [Run the two-account demo with fixed data, backup and restore](docs/demo/demo-guide.md) (Docker and Python only, no JDK)
 
 ## Modules and API contracts
 

@@ -1,5 +1,7 @@
-# W12-C demo: runs the backend in Docker next to compose.yaml, so no JDK is needed.
+# Demo (W12-C, W13-C1): runs the backend in Docker next to compose.yaml, so no JDK is needed.
 # docker compose -f compose.yaml -f compose.demo.yaml up -d --build   (see docs/demo/demo-guide.md)
+# Its own project name keeps the demo data apart from the development volumes.
+name: nearby-demo
 services:
   backend:
     build: .
@@ -15,7 +17,7 @@ services:
       SPRING_DOCKER_COMPOSE_ENABLED: "false"
       JAVA_TOOL_OPTIONS: -Xmx512m -XX:+ExitOnOutOfMemoryError
     ports:
-      - '127.0.0.1:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}'
+      - '${DEMO_BIND_ADDRESS:-127.0.0.1}:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}'
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,4 +50,4 @@ services:
       retries: 20
   minio:
     ports: !override
-      - '127.0.0.1:${MINIO_PORT:-9000}:9000'
+      - '${DEMO_BIND_ADDRESS:-127.0.0.1}:${MINIO_PORT:-9000}:9000'

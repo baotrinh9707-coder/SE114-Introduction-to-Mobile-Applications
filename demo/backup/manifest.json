@@ -1,0 +1,17 @@
+{
+  "createdAt": "2026-12-22T17:26:20.498Z",
+  "backendCommit": "3c031de",
+  "flywayVersion": "24",
+  "users": 3,
+  "listings": 3,
+  "accounts": {
+    "seller": {
+      "phone": "0900000001",
+      "name": "Người bán demo"
+    },
+    "buyer": {
+      "phone": "0900000002",
+      "name": "Người mua demo"
+    }
+  }
+}
