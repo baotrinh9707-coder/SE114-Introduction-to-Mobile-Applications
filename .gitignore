@@ -50,3 +50,6 @@ replay_pid*.log
 ### Deploy secrets (Firebase service account) ###
 deploy/secrets/*
 !deploy/secrets/.gitkeep
+
+### Python ###
+__pycache__/
