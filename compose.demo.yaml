@@ -1,0 +1,51 @@
+# W12-C demo: runs the backend in Docker next to compose.yaml, so no JDK is needed.
+# docker compose -f compose.yaml -f compose.demo.yaml up -d --build   (see docs/demo/demo-guide.md)
+services:
+  backend:
+    build: .
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nearby}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_STOMP_PORT: 61613
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${DEMO_MINIO_PUBLIC_ENDPOINT:-http://10.0.2.2:9000}
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: -Xmx512m -XX:+ExitOnOutOfMemoryError
+    ports:
+      - '127.0.0.1:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+  postgres:
+    ports: !reset []
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    ports: !reset []
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  rabbitmq:
+    ports: !reset []
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  minio:
+    ports: !override
+      - '127.0.0.1:${MINIO_PORT:-9000}:9000'
