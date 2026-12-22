@@ -13,7 +13,7 @@ Kịch bản demo cũng là kịch bản của test tự động `DemoFlowEndToE
 | Bản sao lưu | `demo/backup/`: `nearby.dump` (PostgreSQL), `minio.tar` (ảnh), `manifest.json` |
 | Khôi phục | `python scripts/demo/nearby_demo.py restore` |
 | Kiểm tra luồng E2E | `python scripts/demo/nearby_demo.py flow` |
-| APK | `nearby-demo-emulator.apk` (máy ảo) và `nearby-demo-usb.apk` (điện thoại thật cắm USB), build từ repo Android nhánh `dev` (mục 4) |
+| APK | `nearby-demo-emulator.apk` (máy ảo) và `nearby-demo-usb.apk` (điện thoại thật cắm USB), tải ở [GitHub Release](https://github.com/baotrinh9707-coder/SE114-Introduction-to-Mobile-Applications/releases/tag/demo-w13-2026-12-23) (mục 4) |
 
 ## 2. Chuẩn bị
 
@@ -53,6 +53,8 @@ Khu vực xác minh có hạn 30 ngày. Bản sao lưu được tạo ngày 23/1
 ## 4. Cài APK
 
 APK là bản debug của app Android ([antss50/SE114-android](https://github.com/antss50/SE114-android), nhánh `dev`, commit `d1d0829`).
+
+Tải hai file APK ở bản phát hành [demo-w13-2026-12-23](https://github.com/baotrinh9707-coder/SE114-Introduction-to-Mobile-Applications/releases/tag/demo-w13-2026-12-23). Trang đó có kèm mã SHA-256 để kiểm tra file.
 
 | File | Dùng cho | Backend mà app gọi |
 |---|---|---|
